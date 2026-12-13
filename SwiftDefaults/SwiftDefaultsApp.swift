@@ -24,10 +24,12 @@ struct SwiftDefaultsApp: App {
                     viewModel.exportProfile()
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
+                .disabled(viewModel.isApplying || viewModel.isLoading)
                 Button("Import Profile…") {
                     viewModel.importProfile()
                 }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
+                .disabled(viewModel.isApplying || viewModel.isLoading)
             }
             CommandGroup(after: .textEditing) {
                 Divider()

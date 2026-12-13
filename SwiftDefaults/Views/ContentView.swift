@@ -4,16 +4,30 @@ struct ContentView: View {
     @EnvironmentObject private var viewModel: SettingsViewModel
     @SceneStorage("sd.selection") private var selectionKey = "all"
 
+    /// The model trims the query before matching; the header and empty state use
+    /// the same trimmed test, so a whitespace-only search is no search.
+    private var isSearching: Bool {
+        !viewModel.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var body: some View {
         NavigationSplitView {
             SidebarView()
         } detail: {
             ZStack {
                 if viewModel.filteredSettings.isEmpty && !viewModel.isLoading {
-                    ContentUnavailableView.search(text: viewModel.searchText)
+                    if isSearching {
+                        ContentUnavailableView.search(text: viewModel.searchText)
+                    } else {
+                        ContentUnavailableView(
+                            "No Settings",
+                            systemImage: "tray",
+                            description: Text("Nothing matches this selection.")
+                        )
+                    }
                 } else {
                     List {
-                        if !viewModel.searchText.isEmpty {
+                        if isSearching {
                             Section {
                                 ForEach(viewModel.filteredSettings) { setting in
                                     SettingRowView(setting: setting)
@@ -27,7 +41,7 @@ struct ContentView: View {
                             }
                         }
                     }
-                    .disabled(viewModel.isApplying)
+                    .disabled(viewModel.isApplying || viewModel.isLoading)
                 }
                 if viewModel.isLoading || viewModel.isApplying {
                     VStack(spacing: 8) {
@@ -46,7 +60,10 @@ struct ContentView: View {
                 await viewModel.load()
             }
             .onAppear {
-                if let restored = SidebarModel.selection(forStorageKey: selectionKey) {
+                // Restore once per launch. A second main window appearing later
+                // must not yank the shared selection to its own stored key.
+                if viewModel.selection == nil,
+                   let restored = SidebarModel.selection(forStorageKey: selectionKey) {
                     viewModel.selection = restored
                 }
             }
@@ -61,20 +78,9 @@ struct ContentView: View {
                     discardButton
                     resetButton
                 }
-                if #available(macOS 26.0, *) {
-                    ToolbarSpacer(.fixed)
-                }
                 ToolbarItemGroup(placement: .primaryAction) {
                     applyButton
                 }
-            }
-            .alert("Reset applied tweaks?", isPresented: $viewModel.isConfirmingReset) {
-                Button("Reset", role: .destructive) {
-                    Task { await viewModel.resetAll() }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Discard pending edits and restore every tweak this session applied.")
             }
             .alert(
                 "Something went wrong",

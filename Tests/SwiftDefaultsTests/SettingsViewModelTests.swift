@@ -135,6 +135,29 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.state(other)?.current, .boolean(true), "untouched id takes the reader disk update")
     }
 
+    /// An edit staged during the very first refresh must not lose the original
+    /// capture: the reader's current/original still publish for that id, the
+    /// staged edit survives, and Apply then works instead of failing forever.
+    @MainActor
+    func testRefreshCapturesOriginalWhenEditStagedDuringFirstRefresh() async throws {
+        let setting = try boolSetting()
+        let disk = FakeSettingsDisk(seed: [setting.domain: [setting.key: .boolean(false)]])
+        let viewModel = SettingsViewModel(settings: [setting], disk: disk)
+        XCTAssertNil(viewModel.state(setting)?.original)
+
+        disk.onRead = { [weak viewModel] in
+            await MainActor.run { viewModel?.stage(setting, on: true) }
+        }
+        await viewModel.refresh()
+
+        XCTAssertEqual(viewModel.state(setting)?.current, .boolean(false))
+        XCTAssertEqual(viewModel.state(setting)?.original, .value(.boolean(false)), "first-refresh capture must survive a mid-refresh stage")
+        XCTAssertEqual(viewModel.state(setting)?.staged, .boolean(true), "mid-refresh edit must survive")
+        disk.onRead = nil
+        let applied = await viewModel.applyPending()
+        XCTAssertTrue(applied)
+    }
+
     /// ABA during a refresh: the reader captures E (true) for a key, then a later
     /// key's read hook runs revert+apply+revert on it, ending staged/applied equal
     /// to the snapshot but current back at the original (false). The stale

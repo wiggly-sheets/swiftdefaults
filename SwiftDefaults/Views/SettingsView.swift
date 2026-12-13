@@ -44,17 +44,5 @@ struct SettingsView: View {
         .task {
             await viewModel.load()
         }
-        .alert("Profile", isPresented: Binding(
-            get: { viewModel.profileMessage != nil },
-            set: { presented in
-                if !presented {
-                    viewModel.clearProfileMessage()
-                }
-            }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(viewModel.profileMessage ?? "")
-        }
     }
 }

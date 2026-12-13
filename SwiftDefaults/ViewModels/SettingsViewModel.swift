@@ -23,11 +23,6 @@ final class SettingsViewModel: ObservableObject {
     /// write, never at load, so the prompt appears after the user asked for a change.
     @Published private(set) var relaunchApps: [String] = []
     @Published private(set) var relaunchNeedsLogout = false
-    /// Reset confirmation presentation, shared by the toolbar button and the menu
-    /// command so both honor the same `confirmReset` preference.
-    @Published var isConfirmingReset = false
-    /// Outcome of a profile export/import panel, shown by SettingsView.
-    @Published var profileMessage: String?
 
     private var stateIndex: [String: Int] = [:]
 
@@ -87,9 +82,19 @@ final class SettingsViewModel: ObservableObject {
     /// user left "Ask before Reset" on (unset counts as on, matching @AppStorage).
     func requestReset() {
         let confirm = UserDefaults.standard.object(forKey: "confirmReset") as? Bool ?? true
-        if confirm {
-            isConfirmingReset = true
-        } else {
+        guard confirm else {
+            Task { await resetAll() }
+            return
+        }
+        // App-modal, not a window alert: the toolbar button and the menu command
+        // both reach here, possibly with the Settings window frontmost.
+        let alert = NSAlert()
+        alert.messageText = "Reset applied tweaks?"
+        alert.informativeText = "Discard pending edits and restore every tweak this session applied."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Reset")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn {
             Task { await resetAll() }
         }
     }
@@ -295,11 +300,13 @@ final class SettingsViewModel: ObservableObject {
     /// Delegates reading to `SettingsReader` over the injected disk; results
     /// publish once, at the end. The publish merges against the snapshot the reader
     /// started from (mirroring `resetAll`): an edit staged, or an apply that
-    /// published, while the reader was in flight must survive, so reader updates
-    /// apply only to ids whose staged, applied, current and original state did
-    /// not change mid-run.
-    /// The list is disabled only while applying, and a programmatic refresh can
-    /// run during one, so this guard cannot rely on the UI.
+    /// published, while the reader was in flight must survive. An id whose only
+    /// mid-run change is a staged edit still adopts the reader's current and
+    /// captured original (an edit staged during the first load must not lose the
+    /// original); an id whose applied, current or original moved mid-run keeps
+    /// its newer state whole, so a stale captured value never overwrites it.
+    /// A programmatic refresh can run while applying, so this guard cannot
+    /// rely on the UI's disabled state alone.
     func refresh() async {
         guard !states.isEmpty else { return }
         let snapshot = states
@@ -316,9 +323,17 @@ final class SettingsViewModel: ObservableObject {
         for index in next.indices {
             let id = next[index].setting.id
             guard let snap = snapshotById[id], let incoming = incomingById[id] else { continue }
-            if next[index].staged == snap.staged, next[index].applied == snap.applied,
-               next[index].current == snap.current, next[index].original == snap.original {
-                next[index] = incoming
+            if next[index].applied == snap.applied, next[index].current == snap.current,
+               next[index].original == snap.original {
+                if next[index].staged == snap.staged {
+                    next[index] = incoming
+                } else {
+                    next[index].current = incoming.current
+                    next[index].original = incoming.original
+                    if next[index].staged == incoming.current {
+                        next[index].staged = nil
+                    }
+                }
             }
         }
         setStates(next)
@@ -429,14 +444,10 @@ final class SettingsViewModel: ObservableObject {
     /// against `LiveSetting.current`, which holds the registry fallback until the
     /// first refresh reads disk.
     func importProfile(_ data: Data) throws -> ProfileImportResult {
-        guard !isApplying else { throw ProfileError.busy }
+        guard !isApplying, !isLoading else { throw ProfileError.busy }
         let transferred = try ProfileTransfer.importData(data, states: states)
         setStates(transferred.states)
         return transferred.result
-    }
-
-    func clearProfileMessage() {
-        profileMessage = nil
     }
 
     // MARK: - Profile panels (used by Settings and the File menu)
@@ -446,7 +457,7 @@ final class SettingsViewModel: ObservableObject {
         do {
             data = try profileData()
         } catch {
-            profileMessage = error.localizedDescription
+            showProfileAlert(error.localizedDescription)
             return
         }
         let panel = NSSavePanel()
@@ -456,8 +467,9 @@ final class SettingsViewModel: ObservableObject {
             guard response == .OK, let url = panel.url else { return }
             do {
                 try data.write(to: url)
+                self.showProfileAlert("Profile saved to \(url.lastPathComponent).")
             } catch {
-                self.profileMessage = error.localizedDescription
+                self.showProfileAlert(error.localizedDescription)
             }
         }
     }
@@ -471,10 +483,20 @@ final class SettingsViewModel: ObservableObject {
             guard response == .OK, let url = panel.url else { return }
             do {
                 let data = try Data(contentsOf: url)
-                self.profileMessage = try self.importProfile(data).summary
+                self.showProfileAlert(try self.importProfile(data).summary)
             } catch {
-                self.profileMessage = error.localizedDescription
+                self.showProfileAlert(error.localizedDescription)
             }
         }
+    }
+
+    /// Panel outcomes are app-modal alerts, not a Settings window alert: the File
+    /// menu reaches the same panels with the main window frontmost and Settings
+    /// closed, so the message must appear where the panel completed.
+    private func showProfileAlert(_ message: String) {
+        let alert = NSAlert()
+        alert.messageText = "Profile"
+        alert.informativeText = message
+        alert.runModal()
     }
 }
