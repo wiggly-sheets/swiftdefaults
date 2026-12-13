@@ -2,19 +2,19 @@ import SwiftUI
 
 struct SidebarView: View {
     @EnvironmentObject private var viewModel: SettingsViewModel
-    // Catalog groups start expanded. The defensive `Other` fallback group is
-    // deliberately excluded: validated registries never produce it, and if an
-    // unvalidated seam setting does, it starts collapsed rather than expanded.
-    @State private var expandedGroups: Set<String> = Set(CategoryCatalog.groups)
     /// Split categories start open, so this holds the ones the user closed.
     @State private var collapsedCategories: Set<String> = []
+    @State private var restoredExpansion = false
+    @SceneStorage("sd.collapsedCategories") private var collapsedKey = ""
 
     var body: some View {
         List(selection: $viewModel.selection) {
             Label("All", systemImage: "square.grid.2x2")
                 .tag(nil as SidebarSelection?)
+            // Groups are section headers, not disclosures: one disclosure level
+            // (split categories) keeps the sidebar at most two levels deep.
             ForEach(viewModel.groupedCategories) { group in
-                DisclosureGroup(isExpanded: groupBinding(for: group.name)) {
+                Section {
                     ForEach(group.categories) { category in
                         if category.subcategories.isEmpty {
                             Label(category.name, systemImage: category.icon)
@@ -22,38 +22,28 @@ struct SidebarView: View {
                         } else {
                             DisclosureGroup(isExpanded: categoryBinding(for: category.name)) {
                                 ForEach(category.subcategories) { subcategory in
-                                    HStack {
-                                        Text(subcategory.name)
-                                        Spacer()
-                                        Text("\(subcategory.count)")
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .tag(SidebarSelection.subcategory(category: category.name, name: subcategory.name))
+                                    Text(subcategory.name)
+                                        .tag(SidebarSelection.subcategory(category: category.name, name: subcategory.name))
                                 }
                             } label: {
                                 Label(category.name, systemImage: category.icon)
                             }
                         }
                     }
-                } label: {
+                } header: {
                     Text(group.name)
                 }
             }
         }
         .listStyle(.sidebar)
-    }
-
-    private func groupBinding(for group: String) -> Binding<Bool> {
-        Binding(
-            get: { expandedGroups.contains(group) },
-            set: { expanded in
-                if expanded {
-                    expandedGroups.insert(group)
-                } else {
-                    expandedGroups.remove(group)
-                }
-            }
-        )
+        .onAppear {
+            guard !restoredExpansion else { return }
+            restoredExpansion = true
+            collapsedCategories = Set(collapsedKey.split(separator: ",").map(String.init))
+        }
+        .onChange(of: collapsedCategories) { _, collapsed in
+            collapsedKey = collapsed.sorted().joined(separator: ",")
+        }
     }
 
     private func categoryBinding(for category: String) -> Binding<Bool> {

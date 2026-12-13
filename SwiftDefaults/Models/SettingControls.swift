@@ -36,6 +36,37 @@ struct SettingControl {
         folderOptions.first { ($0 as NSString).expandingTildeInPath == chosenPath } ?? chosenPath
     }
 
+    // MARK: - Option labels
+
+    /// Human label for a canonical option value. Tags stay canonical; only the
+    /// picker text changes. Known codes map to the names macOS shows; plain
+    /// lowercase words capitalize; paths, numbers, codes, and date formats
+    /// keep their text.
+    func displayLabel(forCanonical text: String) -> String {
+        switch setting.id {
+        case "finder-default-view-style":
+            return ["icnv": "Icon", "Nlsv": "List", "clmv": "Column", "glyv": "Gallery"][text] ?? text
+        case "finder-default-search-scope":
+            return ["SCcf": "Current Folder", "SCsp": "Previous Search Scope", "SCev": "This Mac"][text] ?? text
+        case "screenshot-format":
+            return text.uppercased()
+        case "finder-sidebar-icon-size":
+            return ["1": "Small", "2": "Medium", "3": "Large"][text] ?? text
+        case "trackpad-click-threshold":
+            return ["0": "Light", "1": "Medium", "2": "Firm"][text] ?? text
+        case "activity-monitor-update-period":
+            return "\(text) sec"
+        case "dock-icon-size", "dock-large-size":
+            return "\(text) px"
+        default:
+            break
+        }
+        if !text.isEmpty, text.allSatisfy({ $0.isLetter }), text == text.lowercased() {
+            return text.prefix(1).uppercased() + text.dropFirst()
+        }
+        return text
+    }
+
     // MARK: - Numeric settings
 
     /// Clamp from the declared options when present, else a wide safe range.

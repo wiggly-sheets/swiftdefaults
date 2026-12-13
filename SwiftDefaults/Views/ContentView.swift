@@ -2,41 +2,79 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var viewModel: SettingsViewModel
-    @AppStorage("confirmReset") private var confirmReset = true
-    @State private var isConfirmingReset = false
+    @SceneStorage("sd.selection") private var selectionKey = "all"
 
     var body: some View {
         NavigationSplitView {
             SidebarView()
         } detail: {
             ZStack {
-                List(viewModel.filteredSettings) { setting in
-                    SettingRowView(setting: setting)
-                }
-                .disabled(viewModel.isApplying)
-                .searchable(text: $viewModel.searchText)
-                .navigationTitle(viewModel.selectedTitle)
-                .task {
-                    await viewModel.load()
-                }
-                .toolbar {
-                    ToolbarItemGroup(placement: .primaryAction) {
-                        toolbarContent
+                if viewModel.filteredSettings.isEmpty && !viewModel.isLoading {
+                    ContentUnavailableView.search(text: viewModel.searchText)
+                } else {
+                    List {
+                        if !viewModel.searchText.isEmpty {
+                            Section {
+                                ForEach(viewModel.filteredSettings) { setting in
+                                    SettingRowView(setting: setting)
+                                }
+                            } header: {
+                                Text("\(viewModel.filteredSettings.count) results in \(viewModel.selectedTitle)")
+                            }
+                        } else {
+                            ForEach(viewModel.filteredSettings) { setting in
+                                SettingRowView(setting: setting)
+                            }
+                        }
                     }
-                }
-                .alert("Reset applied tweaks?", isPresented: $isConfirmingReset) {
-                    Button("Reset", role: .destructive) {
-                        Task { await viewModel.resetAll() }
-                    }
-                    Button("Cancel", role: .cancel) {}
-                } message: {
-                    Text("Discard pending edits and restore every tweak this session applied.")
+                    .disabled(viewModel.isApplying)
                 }
                 if viewModel.isLoading || viewModel.isApplying {
-                    ProgressView()
-                        .controlSize(.large)
-                        .accessibilityLabel("Working")
+                    VStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.large)
+                        Text(viewModel.isApplying ? "Applying changes…" : "Loading settings…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityLabel(viewModel.isApplying ? "Applying changes" : "Loading settings")
                 }
+            }
+            .navigationTitle(viewModel.selectedTitle)
+            .searchable(text: $viewModel.searchText, prompt: "Search \(viewModel.selectedTitle)")
+            .task {
+                await viewModel.load()
+            }
+            .onAppear {
+                if let restored = SidebarModel.selection(forStorageKey: selectionKey) {
+                    viewModel.selection = restored
+                }
+            }
+            .onChange(of: viewModel.selection) { _, selection in
+                selectionKey = SidebarModel.storageKey(for: selection)
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    if viewModel.hasPending {
+                        pendingLabel
+                    }
+                    discardButton
+                    resetButton
+                }
+                if #available(macOS 26.0, *) {
+                    ToolbarSpacer(.fixed)
+                }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    applyButton
+                }
+            }
+            .alert("Reset applied tweaks?", isPresented: $viewModel.isConfirmingReset) {
+                Button("Reset", role: .destructive) {
+                    Task { await viewModel.resetAll() }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Discard pending edits and restore every tweak this session applied.")
             }
             .alert(
                 "Something went wrong",
@@ -71,13 +109,12 @@ struct ContentView: View {
         }
     }
 
-    @ViewBuilder
-    private var toolbarContent: some View {
-        if viewModel.hasPending {
-            pendingLabel
+    private var discardButton: some View {
+        Button("Discard") {
+            viewModel.discardPending()
         }
-        resetButton
-        applyButton
+        .disabled(!viewModel.hasPending || viewModel.isApplying)
+        .help("Discard pending edits without writing them")
     }
 
     private var pendingLabel: some View {
@@ -90,11 +127,7 @@ struct ContentView: View {
 
     private var resetButton: some View {
         Button("Reset") {
-            if confirmReset {
-                isConfirmingReset = true
-            } else {
-                Task { await viewModel.resetAll() }
-            }
+            viewModel.requestReset()
         }
         .disabled(viewModel.isResetDisabled || viewModel.isApplying)
         .help("Discard pending edits and restore originals")
@@ -105,8 +138,7 @@ struct ContentView: View {
             Task { await viewModel.applyPending() }
         }
         .buttonStyle(.borderedProminent)
-        .keyboardShortcut(.defaultAction)
         .disabled(!viewModel.hasPending || viewModel.isApplying)
-        .help("Write all pending edits")
+        .help("Write all pending edits (Return)")
     }
 }

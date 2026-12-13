@@ -1,28 +1,5 @@
 import SwiftUI
 
-struct StatusCircle: View {
-    let isEnabled: Bool
-
-    var body: some View {
-        if #available(macOS 26.0, *) {
-            dot
-                .padding(3)
-                .glassEffect(
-                    .regular.tint((isEnabled ? Color.green : Color.gray).opacity(0.3)),
-                    in: .circle
-                )
-        } else {
-            dot
-        }
-    }
-
-    private var dot: some View {
-        Circle()
-            .fill(isEnabled ? .green : .gray)
-            .frame(width: 8, height: 8)
-    }
-}
-
 struct SettingRowView: View {
     @EnvironmentObject private var viewModel: SettingsViewModel
     let setting: DefaultSetting
@@ -32,23 +9,31 @@ struct SettingRowView: View {
 
     var body: some View {
         HStack {
-            StatusCircle(isEnabled: isEnabled)
-                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(setting.title)
-                    .font(.headline)
+                HStack(spacing: 6) {
+                    Text(setting.title)
+                        .font(.headline)
+                    if viewModel.hasStaged(setting) {
+                        Text("Pending")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(.quaternary, in: Capsule())
+                    }
+                }
                 if showDescriptions {
                     Text(setting.description)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     if let app = setting.appToRestart {
                         Text("Takes effect after \(app) relaunches.")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     } else if setting.requiresRelaunch == true {
                         Text("Takes effect after relaunch or logout.")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -68,6 +53,25 @@ struct SettingRowView: View {
             settingControl
         }
         .padding(.vertical, 4)
+        .contextMenu {
+            if viewModel.canRevert(setting) {
+                Button("Revert to Original") {
+                    Task { @MainActor in
+                        if await viewModel.revert(setting) {
+                            draft = nil
+                        }
+                    }
+                }
+                .disabled(viewModel.isApplying)
+            }
+            if viewModel.hasStaged(setting) {
+                Button("Discard Pending Edit") {
+                    viewModel.discardPending(setting)
+                    draft = nil
+                }
+                .disabled(viewModel.isApplying)
+            }
+        }
     }
 
     /// Folder options and numeric stepping live in `SettingControl`; the row only binds.
@@ -88,7 +92,8 @@ struct SettingRowView: View {
             HStack(spacing: 8) {
                 // Long option text overlaps in a segmented control, so those become a
                 // menu; short choices stay one click away.
-                if tags.count <= 3 && tags.allSatisfy({ $0.count <= 12 }) {
+                let labels = tags.map { control.displayLabel(forCanonical: $0) }
+                if tags.count <= 3 && labels.allSatisfy({ $0.count <= 12 }) {
                     optionPicker(tags: tags)
                         .pickerStyle(.segmented)
                 } else {
@@ -140,11 +145,11 @@ struct SettingRowView: View {
             set: { viewModel.stageOption(setting, stringValue: $0) }
         )) {
             ForEach(tags, id: \.self) { option in
-                Text(option).tag(option)
+                Text(control.displayLabel(forCanonical: option)).tag(option)
             }
             // Value set outside the app (or an older default) still shows.
             if !tags.contains(currentString) {
-                Text(currentString).tag(currentString)
+                Text(control.displayLabel(forCanonical: currentString)).tag(currentString)
             }
         }
         .labelsHidden()

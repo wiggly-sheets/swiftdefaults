@@ -138,6 +138,30 @@ enum SidebarModel {
         }
     }
 
+    /// `@SceneStorage` form of a selection. Category names never contain `|`.
+    static func storageKey(for selection: SidebarSelection?) -> String {
+        switch selection {
+        case .category(let name):
+            "category|\(name)"
+        case .subcategory(let category, let name):
+            "subcategory|\(category)|\(name)"
+        case nil:
+            "all"
+        }
+    }
+
+    static func selection(forStorageKey key: String) -> SidebarSelection? {
+        let parts = key.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        switch parts.first {
+        case "category" where parts.count == 2:
+            return .category(parts[1])
+        case "subcategory" where parts.count == 3:
+            return .subcategory(category: parts[1], name: parts[2])
+        default:
+            return nil
+        }
+    }
+
     /// Title for the detail pane: the picked subcategory, else its category, else All.
     static func selectedTitle(for selection: SidebarSelection?) -> String {
         switch selection {

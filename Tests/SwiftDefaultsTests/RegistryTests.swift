@@ -112,4 +112,29 @@ final class RegistryTests: XCTestCase {
         XCTAssertEqual(groups[2].categories.map(\.name), ["Probe"])
         XCTAssertEqual(groups[2].categories[0].icon, CategoryCatalog.fallbackIcon)
     }
+
+    func testSelectionStorageKeyRoundTrips() {
+        let selections: [SidebarSelection?] = [
+            nil,
+            .category("Dock"),
+            .subcategory(category: "Dock", name: "Behaviour"),
+        ]
+        for selection in selections {
+            XCTAssertEqual(SidebarModel.selection(forStorageKey: SidebarModel.storageKey(for: selection)), selection)
+        }
+        XCTAssertNil(SidebarModel.selection(forStorageKey: "bogus"))
+    }
+
+    func testOptionLabelsAreHumanized() throws {
+        let registry = try Registry.load()
+        let byId = Dictionary(uniqueKeysWithValues: registry.map { ($0.id, $0) })
+        let minimize = try XCTUnwrap(byId["dock-minimize-effect"])
+        XCTAssertEqual(SettingControl(setting: minimize).displayLabel(forCanonical: "genie"), "Genie")
+        let viewStyle = try XCTUnwrap(byId["finder-default-view-style"])
+        XCTAssertEqual(SettingControl(setting: viewStyle).displayLabel(forCanonical: "Nlsv"), "List")
+        let format = try XCTUnwrap(byId["screenshot-format"])
+        XCTAssertEqual(SettingControl(setting: format).displayLabel(forCanonical: "png"), "PNG")
+        let scope = try XCTUnwrap(byId["finder-default-search-scope"])
+        XCTAssertEqual(SettingControl(setting: scope).displayLabel(forCanonical: "SCev"), "This Mac")
+    }
 }
