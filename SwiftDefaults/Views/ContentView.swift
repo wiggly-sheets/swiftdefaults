@@ -81,7 +81,7 @@ struct ContentView: View {
     }
 
     private var pendingLabel: some View {
-        Text("\(viewModel.pendingValues.count) pending")
+        Text("\(viewModel.pendingCount) pending")
             .font(.caption)
             .monospacedDigit()
             .contentTransition(.numericText())

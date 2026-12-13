@@ -10,12 +10,18 @@ SRC_DIR  := $(APP_NAME)
 # directory of its own, because SwiftPM writes every architecture to one output
 # path otherwise, and the last build would win.
 SPM_DIR := .build
-SPM_ARM_DIR := $(SPM_DIR)/arm64
-SPM_INTEL_DIR := $(SPM_DIR)/x86_64
-APP_BUNDLE_ARM64 := $(APP_NAME)-arm64.app
-APP_BUNDLE_X86_64 := $(APP_NAME)-x86_64.app
-APP_BUNDLES := $(APP_BUNDLE_ARM64) $(APP_BUNDLE_X86_64)
+# One entry per architecture: <target suffix>:<SwiftPM arch>:<display name>.
+# A hyphen in the display name prints as a space. Everything that names an
+# architecture derives from this list: the app-* and dmg-* rules, the bundle and
+# disk image names, install, verify and help.
+ARCHES := arm:arm64:Apple-silicon intel:x86_64:Intel
+ARCH_SUFFIXES := $(foreach p,$(ARCHES),$(word 1,$(subst :, ,$(p))))
+ARCH_VALUES := $(foreach p,$(ARCHES),$(word 2,$(subst :, ,$(p))))
+APP_BUNDLES := $(addprefix $(APP_NAME)-,$(addsuffix .app,$(ARCH_VALUES)))
 APP_BUNDLE_DEBUG := $(APP_NAME)-Debug.app
+
+# $(1) the target suffix (arm) gives the SwiftPM architecture (arm64).
+arch_of = $(word 2,$(subst :, ,$(filter $1:%,$(ARCHES))))
 INSTALL_DIR ?= $(HOME)/Applications
 INSTALL_APP := $(INSTALL_DIR)/$(APP_NAME).app
 ICON := $(SRC_DIR)/Resources/AppIcon.icns
@@ -32,11 +38,11 @@ VERSION ?=
 
 # The disk image names carry the architecture. The tap matches each asset by name,
 # so they never change.
-DMG_ARM64 := $(APP_NAME)-$(VERSION)-arm64.dmg
-DMG_X86_64 := $(APP_NAME)-$(VERSION)-x86_64.dmg
+DMGS := $(addprefix $(APP_NAME)-$(VERSION)-,$(addsuffix .dmg,$(ARCH_VALUES)))
 
-# The bundles `make verify` checks. Both by default; a missing one is skipped, so
-# a single per-architecture build can be checked on its own.
+# The bundles `make verify` checks: both by default. A missing one is an error,
+# so a build that produced nothing cannot pass. After a single-architecture build
+# name the bundle that exists: make verify BUNDLES=SwiftDefaults-arm64.app
 BUNDLES ?= $(APP_BUNDLES)
 
 # SwiftPM's build engine records the deployment target in LC_BUILD_VERSION's sdk
@@ -53,43 +59,32 @@ LINK_SDK_FLAGS := -Xlinker -platform_version -Xlinker macos \
 # The build number is the version without its dots and letters: 1.2.3 gives 123.
 BUILD_NUMBER := $(shell printf '%s' '$(VERSION)' | tr -cd '0-9')
 
-.PHONY: help build test verify run install app app-arm app-intel app-bundle-debug \
-	run-bundle-debug dmg dmg-arm dmg-intel release-artifacts release-notes release \
-	clean _require_version
+.PHONY: help build test verify run install app app-bundle-debug run-bundle-debug \
+	dmg release-artifacts release-notes release clean _require_version \
+	$(addprefix app-,$(ARCH_SUFFIXES)) $(addprefix dmg-,$(ARCH_SUFFIXES))
 
 .DEFAULT_GOAL := help
+
+# $(1) the target prefix, $(2) what the target builds. One help line per
+# architecture in ARCHES, so a new architecture needs no change here.
+arch_help = $(foreach p,$(ARCHES),printf '  %-21s%s\n' '$(1)-$(word 1,$(subst :, ,$(p)))' 'Build the $(subst -, ,$(word 3,$(subst :, ,$(p)))) $(2).';)
 
 ## help — list every target
 
 help:
+	@printf '%s\n\n' 'SwiftDefaults — build targets.'
+	@awk '/^## / { line = substr($$0, 4); sep = index(line, " — "); \
+		if (sep) printf "  %-21s%s\n", substr(line, 1, sep - 1), substr(line, sep + 5); \
+		else printf "  %s\n", line }' $(MAKEFILE_LIST)
+	@$(call arch_help,app,bundle)
+	@$(call arch_help,dmg,disk image)
 	@printf '%s\n' \
-		'SwiftDefaults — build targets.' \
-		'' \
-		'  help                 List every target (default).' \
-		'  build                Build the SwiftPM package.' \
-		'  test                 Run the changelog check and the SwiftPM test suite.' \
-		'  verify               Check each built bundle, its registry and its signature.' \
-		'  run                  Install the bundle for this Mac into ~/Applications and launch it.' \
-		'  install              Copy the bundle for this Mac into ~/Applications.' \
-		'  app                  Build both shipping bundles and sign them ad-hoc.' \
-		'  app-arm              Build the Apple silicon bundle into SwiftDefaults-arm64.app.' \
-		'  app-intel            Build the Intel bundle into SwiftDefaults-x86_64.app.' \
-		'  app-bundle-debug     Build the debug bundle into SwiftDefaults-Debug.app.' \
-		'  run-bundle-debug     Build the debug bundle and open it.' \
-		'  dmg                  Build both disk images into release/.' \
-		'  dmg-arm              Build release/SwiftDefaults-<version>-arm64.dmg.' \
-		'  dmg-intel            Build release/SwiftDefaults-<version>-x86_64.dmg.' \
-		'  release-artifacts    Build both disk images and checksums.txt, then verify them.' \
-		'  release-notes VERSION=x.y.z  Print the changelog section of a version.' \
-		'  release VERSION=x.y.z  Bump the changelog, test, build, verify, commit and tag.' \
-		'  clean                Remove the build output.' \
 		'' \
 		'Notes' \
 		'  The app bundle is assembled by hand from the SwiftPM build. `swift build` alone' \
-		'  gives a bare executable without the resources the app needs.' \
-		'  The release ships one disk image per architecture, SwiftDefaults-<version>-arm64.dmg' \
-		'  for Apple silicon and SwiftDefaults-<version>-x86_64.dmg for Intel. The tap matches' \
-		'  each asset by name, so the names never change.' \
+		'  gives a bare executable without the resources the app needs.'
+	@names=""; for p in $(ARCHES); do arch="$${p#*:}"; arch="$${arch%%:*}"; disp="$${p##*:}"; disp="$${disp//-/ }"; [ -n "$$names" ] && names="$$names and"; names="$$names $(APP_NAME)-<version>-$$arch.dmg for $$disp"; done; names="$${names# }"; printf '  The release ships one disk image per architecture, %s. The tap matches\n  each asset by name, so the names never change.\n' "$$names"
+	@printf '%s\n' \
 		'  The tweak registry ships in Contents/Resources, where the app reads it. The bundle' \
 		'  holds nothing in the app root, because codesign seals only what lives in Contents/.' \
 		'  CHANGELOG.md follows the shared shape and `make test` checks it.' \
@@ -104,7 +99,7 @@ help:
 build:
 	swift build $(LINK_SDK_FLAGS)
 
-## test — run the test suite
+## test — check the changelog and run the test suite
 
 test:
 	./scripts/changelog.sh check
@@ -113,14 +108,19 @@ test:
 ## verify — check the built bundles
 
 verify:
-	@found=0; \
+	@test -n "$(strip $(BUNDLES))" || { echo "error: BUNDLES is empty; nothing to verify."; exit 1; }; \
 	for bundle in $(BUNDLES); do \
-		test -d "$$bundle" || continue; \
-		found=1; \
-		case "$$bundle" in \
-			*arm64*) expected=arm64 ;; \
-			*x86_64*) expected=x86_64 ;; \
-			*) echo "error: $$bundle names no architecture; expected -arm64 or -x86_64."; exit 1 ;; \
+		test -d "$$bundle" || { \
+			echo "error: $$bundle is missing. Run make app first, or name the bundle that exists with BUNDLES=."; \
+			exit 1; \
+		}; \
+		unslashed="$$bundle"; while [ "$$unslashed" != "$${unslashed%/}" ]; do unslashed="$${unslashed%/}"; done; \
+		expected="$${unslashed##*/}"; \
+		expected="$${expected%.app}"; \
+		expected="$${expected#$(APP_NAME)-}"; \
+		case " $(ARCH_VALUES) " in \
+			*" $$expected "*) ;; \
+			*) echo "error: $$bundle names no architecture; expected one of $(ARCH_VALUES)."; exit 1 ;; \
 		esac; \
 		registry="$$bundle/Contents/Resources/$(RESOURCE_BUNDLE)/Contents/Resources/tweaks.json"; \
 		test -f "$$registry" || { \
@@ -165,11 +165,7 @@ verify:
 		fi; \
 		codesign --verify --deep --strict "$$bundle" || exit 1; \
 		echo "Verified $$bundle."; \
-	done; \
-	test "$$found" = 1 || { \
-		echo "error: no app bundle found: $(BUNDLES). Run make app first."; \
-		exit 1; \
-	}
+	done
 
 ## run — install the bundle for this Mac and launch it
 
@@ -179,11 +175,12 @@ run: install
 ## install — copy the bundle for this Mac into ~/Applications
 
 install: app
-	@case "$$(uname -m)" in \
-		arm64) bundle="$(APP_BUNDLE_ARM64)" ;; \
-		x86_64) bundle="$(APP_BUNDLE_X86_64)" ;; \
-		*) echo "error: uname -m printed $$(uname -m); expected arm64 or x86_64."; exit 1 ;; \
+	@arch="$$(uname -m)"; \
+	case " $(ARCH_VALUES) " in \
+		*" $$arch "*) ;; \
+		*) echo "error: uname -m printed $$arch; expected one of $(ARCH_VALUES)."; exit 1 ;; \
 	esac; \
+	bundle="$(APP_NAME)-$$arch.app"; \
 	mkdir -p "$(INSTALL_DIR)"; \
 	rm -rf "$(INSTALL_APP)"; \
 	cp -R "$$bundle" "$(INSTALL_APP)"; \
@@ -191,23 +188,18 @@ install: app
 
 ## app — the bundles the product ships
 
-app: app-arm app-intel
+app: $(addprefix app-,$(ARCH_SUFFIXES))
 
-## app-arm — the Apple silicon bundle
-
-app-arm:
-	$(call build_bundle,-c release --arch arm64 --scratch-path $(SPM_ARM_DIR),$(APP_BUNDLE_ARM64))
-
-## app-intel — the Intel bundle
-
-app-intel:
-	$(call build_bundle,-c release --arch x86_64 --scratch-path $(SPM_INTEL_DIR),$(APP_BUNDLE_X86_64))
+# app-<suffix>: one architecture's bundle, in a scratch directory of its own.
+# The stem picks the architecture from ARCHES; the bundle carries its name.
+$(addprefix app-,$(ARCH_SUFFIXES)): app-%:
+	$(call build_bundle,-c release --arch $(call arch_of,$*) --scratch-path $(SPM_DIR)/$(call arch_of,$*),$(APP_NAME)-$(call arch_of,$*).app)
 
 ## app-bundle-debug — the bundle for development
 
 app-bundle-debug:
 	swift build $(LINK_SDK_FLAGS)
-	$(call assemble_bundle,,$(APP_BUNDLE_DEBUG))
+	$(call assemble_bundle,$(call spm_bin_path,),$(APP_BUNDLE_DEBUG))
 	@echo "Built $(APP_BUNDLE_DEBUG)"
 
 ## run-bundle-debug — build the debug bundle and open it
@@ -217,27 +209,22 @@ run-bundle-debug: app-bundle-debug
 
 ## dmg — the disk images the tap installs
 
-dmg: dmg-arm dmg-intel
+dmg: $(addprefix dmg-,$(ARCH_SUFFIXES))
 
-## dmg-arm — the Apple silicon disk image
-
-dmg-arm: _require_version app-arm
-	$(call build_dmg,arm64,$(APP_BUNDLE_ARM64),$(DMG_ARM64))
-
-## dmg-intel — the Intel disk image
-
-dmg-intel: _require_version app-intel
-	$(call build_dmg,x86_64,$(APP_BUNDLE_X86_64),$(DMG_X86_64))
+# dmg-<suffix>: one architecture's disk image. The image name carries the
+# version and the architecture, so the tap can match each asset by name.
+$(addprefix dmg-,$(ARCH_SUFFIXES)): dmg-%: _require_version app-%
+	$(call build_dmg,$(call arch_of,$*),$(APP_NAME)-$(call arch_of,$*).app,$(APP_NAME)-$(VERSION)-$(call arch_of,$*).dmg)
 
 ## release-artifacts — the disk images and the checksum file the tap expects
 
 release-artifacts: dmg
-	@cd "$(RELEASE_DIR)" && shasum -a 256 "$(DMG_ARM64)" "$(DMG_X86_64)" > "$(notdir $(CHECKSUMS))"
+	@cd "$(RELEASE_DIR)" && shasum -a 256 $(notdir $(DMGS)) > "$(notdir $(CHECKSUMS))"
 	@cd "$(RELEASE_DIR)" && shasum -a 256 -c "$(notdir $(CHECKSUMS))"
 	@echo "$(CHECKSUMS):"
 	@cat "$(CHECKSUMS)"
 
-## release-notes — print the changelog section of a version
+## release-notes — print the changelog section of a version (make release-notes VERSION=x.y.z)
 
 release-notes:
 	@if [ -z "$(strip $(VERSION))" ]; then \
@@ -246,7 +233,7 @@ release-notes:
 	fi
 	@./scripts/changelog.sh notes "$(VERSION)"
 
-## release — bump, test, build, verify, commit and tag, without pushing
+## release — bump, test, build, verify, commit and tag, without pushing (make release VERSION=x.y.z)
 
 release: _require_version
 	@APP_NAME="$(APP_NAME)" ./scripts/release.sh "$(VERSION)"
@@ -254,8 +241,8 @@ release: _require_version
 ## clean — remove everything the build produces
 
 clean:
-	rm -rf "$(SPM_DIR)" "$(APP_BUNDLE_ARM64)" "$(APP_BUNDLE_X86_64)" "$(APP_BUNDLE_DEBUG)" "$(RELEASE_DIR)"
-	@echo "Removed $(SPM_DIR)/, both app bundles, $(APP_BUNDLE_DEBUG)/ and $(RELEASE_DIR)/."
+	rm -rf "$(SPM_DIR)" $(APP_BUNDLES) "$(APP_BUNDLE_DEBUG)" "$(RELEASE_DIR)"
+	@echo "Removed $(SPM_DIR)/, $(APP_BUNDLES), $(APP_BUNDLE_DEBUG) and $(RELEASE_DIR)/."
 
 # The name of a release artifact carries the version, so the version must be there.
 _require_version:
@@ -264,11 +251,15 @@ _require_version:
 		exit 1; \
 	fi
 
-# $(1) the swift build flags that pick the architecture and its scratch directory,
-# $(2) the path of the bundle. The binary comes from the bin path of the same build,
-# so the executable always matches the architecture that was just built.
+# $(1) the swift build flags that pick the configuration. Prints its bin
+# directory. --show-bin-path only resolves the path; it compiles nothing, so the
+# build itself runs exactly once.
+spm_bin_path = $(shell swift build $(1) --show-bin-path)
+
+# $(1) the bin directory of the build just made, $(2) the path of the bundle. The
+# binary comes from that directory, so the executable always matches the build.
 define assemble_bundle
-	@bin="$$(swift build $(1) --show-bin-path)/$(APP_NAME)"; \
+	@bin="$(1)/$(APP_NAME)"; \
 	rm -rf "$(2)"; \
 	mkdir -p "$(2)/Contents/MacOS" "$(2)/Contents/Resources"; \
 	cp "$$bin" "$(2)/Contents/MacOS/$(APP_NAME)"; \
@@ -293,10 +284,11 @@ define assemble_bundle
 endef
 
 # $(1) the swift build flags that pick the architecture and its scratch directory,
-# $(2) the path of the bundle. Stamps the version when one is given and signs ad-hoc.
+# $(2) the path of the bundle. Builds once and assembles from that build's bin
+# directory. Stamps the version when one is given and signs ad-hoc.
 define build_bundle
 	swift build $(1) $(LINK_SDK_FLAGS)
-	$(call assemble_bundle,$(1),$(2))
+	$(call assemble_bundle,$(call spm_bin_path,$(1)),$(2))
 	@if [ -n "$(strip $(VERSION))" ]; then \
 		/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $(VERSION)" "$(2)/Contents/Info.plist"; \
 		/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(BUILD_NUMBER)" "$(2)/Contents/Info.plist"; \

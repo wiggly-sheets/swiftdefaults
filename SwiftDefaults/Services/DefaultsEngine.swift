@@ -70,7 +70,7 @@ enum DefaultsEngine {
         case let number as NSNumber:
             guard CFNumberIsFloatType(number) else { return number.stringValue }
             // `defaults read` prints a whole float without the fraction, 100.0 as "100",
-            // and that is the form `SettingsViewModel.canonicalString` stages.
+            // and that is the form `SettingValue.canonicalText` stages.
             let double = number.doubleValue
             guard double.isFinite, double == double.rounded(), let whole = Int(exactly: double) else {
                 return String(double)
@@ -136,23 +136,10 @@ enum DefaultsEngine {
     }
 
     private static func run(arguments: [String]) async throws -> (Int32, String) {
-        try await Task.detached(priority: .userInitiated) {
-            let process = Process()
-            process.executableURL = executableURL
-            process.arguments = arguments
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            process.standardError = pipe
-            do {
-                try process.run()
-            } catch {
-                throw DefaultsError.launchFailed(error)
-            }
-            // Drain before reaping: a child that outfills the pipe buffer blocks in write(),
-            // so waitUntilExit() first would never return.
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            return (process.terminationStatus, String(data: data, encoding: .utf8) ?? "")
-        }.value
+        do {
+            return try await ProcessRunner.run(executable: executableURL, arguments: arguments)
+        } catch {
+            throw DefaultsError.launchFailed(error)
+        }
     }
 }

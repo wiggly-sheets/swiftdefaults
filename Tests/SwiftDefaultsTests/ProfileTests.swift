@@ -34,14 +34,18 @@ final class ProfileTests: XCTestCase {
             from: JSONEncoder().encode(file)
         )
         let plan = SettingsProfile.plan(decoded, settings: settings)
-        XCTAssertEqual(plan.values, texts)
+        let resolved = Dictionary(uniqueKeysWithValues: plan.values.map {
+            ($0.setting.id, $0.value.canonicalText)
+        })
+        XCTAssertEqual(resolved, texts)
         XCTAssertTrue(plan.skipped.isEmpty)
         XCTAssertTrue(plan.warnings.isEmpty)
     }
 
     /// A file from another Mac may name keys this version lacks, repeat itself, hold text
     /// that is not the declared type, or declare a type that has since changed. The first
-    /// occurrence wins and everything else is reported, never guessed.
+    /// occurrence wins and everything else is reported, never guessed. What resolves comes
+    /// back typed, so the caller stages it without re-parsing.
     func testPlanSkipsUnknownDuplicateInvalidAndRetypedEntries() throws {
         let settings = try makeSettings("""
         [
@@ -59,7 +63,9 @@ final class ProfileTests: XCTestCase {
             .init(domain: "com.apple.old", key: "gone", type: .boolean, value: "1"),
         ])
         let plan = SettingsProfile.plan(file, settings: settings)
-        XCTAssertEqual(plan.values, ["dock-autohide": "1"])
+        XCTAssertEqual(plan.values.count, 1)
+        XCTAssertEqual(plan.values.first?.setting.id, "dock-autohide")
+        XCTAssertEqual(plan.values.first?.value, .boolean(true))
         XCTAssertEqual(plan.skipped.count, 4)
         XCTAssertEqual(plan.warnings.count, 1)
         XCTAssertTrue(plan.skipped.contains { $0.contains("appears more than once") })
@@ -93,4 +99,92 @@ final class ProfileTests: XCTestCase {
             }
         }
     }
+
+    /// A value longer than the staging limit is skipped and reported, never staged.
+    func testPlanSkipsOverLongValue() throws {
+        let settings = try makeSettings("[" + entryJSON(
+            id: "clock-format", domain: "com.apple.menuextra.clock", key: "DateFormat",
+            type: "string", on: "\"\"", off: "\"\""
+        ) + "]")
+        let file = profile([
+            .init(domain: "com.apple.menuextra.clock", key: "DateFormat", type: .string,
+                  value: String(repeating: "a", count: 513)),
+        ])
+        let plan = SettingsProfile.plan(file, settings: settings)
+        XCTAssertTrue(plan.values.isEmpty)
+        XCTAssertEqual(plan.skipped.count, 1)
+        XCTAssertTrue(plan.skipped.contains { $0.contains("too long") }, "\(plan.skipped)")
+    }
+
+    /// VM import counting through the real seam: a value differing from disk is
+    /// staged, a value already matching disk counts as unchanged.
+    @MainActor
+    func testImportCountsStagedAndUnchangedExactly() throws {
+        let bool = try makeSetting(entryJSON(id: "bool", category: "Dock"))
+        let int = try makeSetting(entryJSON(
+            id: "int", category: "Dock", key: "tilesize", type: "integer", on: "48", off: "64"
+        ))
+        let viewModel = SettingsViewModel(settings: [bool, int])
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        let file = SettingsProfile(
+            format: SettingsProfile.currentFormat,
+            appVersion: "1.0",
+            macOSVersion: "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)",
+            values: [
+                .init(domain: bool.domain, key: bool.key, type: .boolean, value: "1"),
+                .init(domain: int.domain, key: int.key, type: .integer, value: "64"),
+            ]
+        )
+        let result = try viewModel.importProfile(JSONEncoder().encode(file))
+        XCTAssertEqual(result.staged, 1)
+        XCTAssertEqual(result.unchanged, 1)
+        XCTAssertTrue(result.skipped.isEmpty)
+        XCTAssertEqual(viewModel.state(bool)?.staged, .boolean(true))
+        XCTAssertTrue(result.summary.contains("Press Apply"), result.summary)
+        XCTAssertNil(viewModel.state(int)?.staged)
+    }
+
+    /// An imported value equal to disk discards a prior staged edit; that discard
+    /// counts as cleared, separately from values that matched with nothing staged.
+    @MainActor
+    func testImportCountsClearedStagedEditSeparatelyFromUnchanged() throws {
+        let bool = try makeSetting(entryJSON(id: "bool", category: "Dock"))
+        let int = try makeSetting(entryJSON(
+            id: "int", category: "Dock", key: "tilesize", type: "integer", on: "48", off: "64"
+        ))
+        let viewModel = SettingsViewModel(settings: [bool, int])
+        viewModel.stage(bool, on: true)
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        let file = SettingsProfile(
+            format: SettingsProfile.currentFormat,
+            appVersion: "1.0",
+            macOSVersion: "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)",
+            values: [
+                .init(domain: bool.domain, key: bool.key, type: .boolean, value: "0"),
+                .init(domain: int.domain, key: int.key, type: .integer, value: "64"),
+            ]
+        )
+        let result = try viewModel.importProfile(JSONEncoder().encode(file))
+        XCTAssertEqual(result.staged, 0)
+        XCTAssertEqual(result.cleared, 1)
+        XCTAssertEqual(result.unchanged, 1)
+        XCTAssertNil(viewModel.state(bool)?.staged)
+        XCTAssertFalse(result.summary.contains("Press Apply"), result.summary)
+        XCTAssertTrue(result.summary.contains("cleared"), result.summary)
+    }
+
+    /// Duplicate domain+key settings through the seam must not trap plan(); the
+    /// first setting wins deterministically.
+    func testPlanWithDuplicateDomainAndKeySettingsDoesNotTrapAndFirstWins() throws {
+        let first = try makeSetting(entryJSON(id: "first", domain: "com.apple.dock", key: "autohide"))
+        let second = try makeSetting(entryJSON(id: "second", domain: "com.apple.dock", key: "autohide"))
+        let file = profile([
+            .init(domain: "com.apple.dock", key: "autohide", type: .boolean, value: "1"),
+        ])
+        let plan = SettingsProfile.plan(file, settings: [first, second])
+        XCTAssertEqual(plan.values.count, 1)
+        XCTAssertEqual(plan.values.first?.setting.id, "first")
+        XCTAssertEqual(plan.values.first?.value, .boolean(true))
+    }
 }
+

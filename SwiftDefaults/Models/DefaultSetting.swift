@@ -19,8 +19,9 @@ enum SettingValue: Equatable, Sendable {
     case float(Double)
 }
 
-/// One toggleable macOS default from the registry.
-struct DefaultSetting: Codable, Identifiable, Sendable {
+/// One toggleable macOS default from the registry. Decode-only: the app never writes a
+/// `DefaultSetting` back out; profiles carry values as canonical text instead.
+struct DefaultSetting: Decodable, Identifiable, Sendable {
     let id: String
     let category: String
     let subcategory: String?
@@ -51,17 +52,19 @@ struct DefaultSetting: Codable, Identifiable, Sendable {
         description = try container.decode(String.self, forKey: .description)
         domain = try container.decode(String.self, forKey: .domain)
         key = try container.decode(String.self, forKey: .key)
-        type = try container.decode(SettingType.self, forKey: .type)
-        onValue = try Self.decodeValue(container, key: .onValue, as: type)
-        offValue = try Self.decodeValue(container, key: .offValue, as: type)
-        defaultValue = try Self.decodeOptionalValue(container, key: .defaultValue, as: type)
+        let decodedType = try container.decode(SettingType.self, forKey: .type)
+        type = decodedType
+        onValue = try container.decode(JSONScalar.self, forKey: .onValue).settingValue(as: decodedType)
+        offValue = try container.decode(JSONScalar.self, forKey: .offValue).settingValue(as: decodedType)
+        defaultValue = try container.decodeIfPresent(JSONScalar.self, forKey: .defaultValue)
+            .map { try $0.settingValue(as: decodedType) }
         requiresRelaunch = try container.decodeIfPresent(Bool.self, forKey: .requiresRelaunch)
         appToRestart = try container.decodeIfPresent(String.self, forKey: .appToRestart)
         if container.contains(.options) {
             var nested = try container.nestedUnkeyedContainer(forKey: .options)
             var values: [SettingValue] = []
             while !nested.isAtEnd {
-                values.append(try Self.decodeUnkeyedValue(&nested, as: type))
+                values.append(try nested.decode(JSONScalar.self).settingValue(as: decodedType))
             }
             options = values
         } else {
@@ -69,135 +72,54 @@ struct DefaultSetting: Codable, Identifiable, Sendable {
         }
     }
 
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(id, forKey: .id)
-        try container.encode(category, forKey: .category)
-        try container.encodeIfPresent(subcategory, forKey: .subcategory)
-        try container.encode(title, forKey: .title)
-        try container.encode(description, forKey: .description)
-        try container.encode(domain, forKey: .domain)
-        try container.encode(key, forKey: .key)
-        try container.encode(type, forKey: .type)
-        try Self.encodeValue(onValue, to: &container, key: .onValue)
-        try Self.encodeValue(offValue, to: &container, key: .offValue)
-        if let defaultValue {
-            try Self.encodeValue(defaultValue, to: &container, key: .defaultValue)
-        }
-        try container.encodeIfPresent(requiresRelaunch, forKey: .requiresRelaunch)
-        try container.encodeIfPresent(appToRestart, forKey: .appToRestart)
-        if let options {
-            var nested = container.nestedUnkeyedContainer(forKey: .options)
-            for value in options {
-                switch (type, value) {
-                case (.boolean, .boolean(let enabled)):
-                    try nested.encode(enabled)
-                case (.integer, .integer(let number)):
-                    try nested.encode(number)
-                case (.float, .float(let number)):
-                    try nested.encode(number)
-                case (.string, .string(let text)):
-                    try nested.encode(text)
-                default:
-                    throw EncodingError.invalidValue(value, .init(codingPath: [], debugDescription: "Option type mismatch for \(id)"))
-                }
-            }
+    /// Shown for a key with nothing on disk: the entry's `defaultValue`, else `offValue`.
+    var fallbackValue: SettingValue { defaultValue ?? offValue }
+}
+
+/// One JSON scalar read without a declared type, so the same code serves keyed values
+/// and unkeyed `options` and resolves each against the entry's `type`.
+private enum JSONScalar: Decodable {
+    case bool(Bool)
+    case int(Int)
+    case double(Double)
+    case string(String)
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let value = try? container.decode(Bool.self) {
+            self = .bool(value)
+        } else if let value = try? container.decode(Int.self) {
+            self = .int(value)
+        } else if let value = try? container.decode(Double.self) {
+            self = .double(value)
+        } else {
+            self = .string(try container.decode(String.self))
         }
     }
 
-    private static func decodeValue(
-        _ container: KeyedDecodingContainer<CodingKeys>,
-        key: CodingKeys,
-        as type: SettingType
-    ) throws -> SettingValue {
-        switch type {
-        case .boolean:
-            return .boolean(try container.decode(Bool.self, forKey: key))
-        case .integer:
-            return .integer(try container.decode(Int.self, forKey: key))
-        case .float:
-            // Double decode also accepts whole JSON numbers (10 decodes as 10.0).
-            return .float(try container.decode(Double.self, forKey: key))
-        case .string:
-            return .string(try container.decode(String.self, forKey: key))
-        }
-    }
-
-    private static func decodeOptionalValue(
-        _ container: KeyedDecodingContainer<CodingKeys>,
-        key: CodingKeys,
-        as type: SettingType
-    ) throws -> SettingValue? {
-        guard container.contains(key) else { return nil }
-        return try decodeValue(container, key: key, as: type)
-    }
-
-    private static func decodeUnkeyedValue(
-        _ container: inout UnkeyedDecodingContainer,
-        as type: SettingType
-    ) throws -> SettingValue {
-        switch type {
-        case .boolean:
-            return .boolean(try container.decode(Bool.self))
-        case .integer:
-            return .integer(try container.decode(Int.self))
-        case .float:
-            return .float(try container.decode(Double.self))
-        case .string:
-            return .string(try container.decode(String.self))
-        }
-    }
-
-    private static func encodeValue(
-        _ value: SettingValue,
-        to container: inout KeyedEncodingContainer<CodingKeys>,
-        key: CodingKeys
-    ) throws {
-        switch value {
-        case .boolean(let enabled):
-            try container.encode(enabled, forKey: key)
-        case .integer(let number):
-            try container.encode(number, forKey: key)
-        case .string(let text):
-            try container.encode(text, forKey: key)
-        case .float(let number):
-            try container.encode(number, forKey: key)
+    /// The value under the entry's type. A JSON kind that does not fit the type is an
+    /// error, so a registry typo cannot arrive as a different case.
+    func settingValue(as type: SettingType) throws -> SettingValue {
+        switch (type, self) {
+        case (.boolean, .bool(let value)):
+            return .boolean(value)
+        case (.integer, .int(let value)):
+            return .integer(value)
+        case (.float, .double(let value)):
+            return .float(value)
+        case (.float, .int(let value)):
+            // A whole JSON number on a float entry is still a float. Matches decode.
+            return .float(Double(value))
+        case (.string, .string(let value)):
+            return .string(value)
+        default:
+            throw DecodingError.dataCorrupted(.init(
+                codingPath: [],
+                debugDescription: "Value \(self) does not match type \(type.rawValue)"
+            ))
         }
     }
 }
-
-extension DefaultSetting {
-    /// A string setting whose every option is a `~/` or `/` path. Those rows get a
-    /// folder chooser next to the option picker; no registry field says so.
-    var isFolderSetting: Bool {
-        guard type == .string, let options, !options.isEmpty else { return false }
-        return options.allSatisfy { value in
-            guard case .string(let text) = value else { return false }
-            return text.hasPrefix("~/") || text.hasPrefix("/")
-        }
-    }
-
-    /// Options of a folder setting as text, the form the chooser compares against.
-    var folderOptions: [String] {
-        (options ?? []).compactMap { value in
-            guard case .string(let text) = value else { return nil }
-            return text
-        }
-    }
-
-    /// Text to stage for a folder the user picked. A pick that lands on one of the
-    /// options stages that option's literal form, so re-picking the current value is
-    /// not a change; any other folder stages the absolute path as given. Values are
-    /// only compared after tilde expansion — the app writes `~/` literally, because
-    /// that is the form macOS stores and expands.
-    static func stagedFolderValue(options: [String], chosenPath: String) -> String {
-        if let match = options.first(where: { ($0 as NSString).expandingTildeInPath == chosenPath }) {
-            return match
-        }
-        return chosenPath
-    }
-}
-
 
 extension SettingValue {
     /// Parses the text form under the declared type. Booleans accept both spellings

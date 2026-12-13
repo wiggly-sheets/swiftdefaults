@@ -45,10 +45,15 @@ struct SettingsProfile: Codable {
     }
 }
 
+/// One profile entry already resolved to this registry's setting and typed value.
+struct PlannedValue: Sendable {
+    let setting: DefaultSetting
+    let value: SettingValue
+}
+
 /// What one import would stage, and why the rest was left out.
 struct ProfileImport {
-    /// Registry id to canonical staged text.
-    var values: [String: String] = [:]
+    var values: [PlannedValue] = []
     /// One line per entry or entry group that was refused, for the summary.
     var skipped: [String] = []
     var warnings: [String] = []
@@ -58,14 +63,21 @@ struct ProfileImport {
 struct ProfileImportResult: Sendable {
     let staged: Int
     let unchanged: Int
+    /// Imported values that matched disk and so discarded a prior staged edit.
+    let cleared: Int
     let skipped: [String]
     let warnings: [String]
 
     var summary: String {
+        let stagedLine = "\(staged) value\(staged == 1 ? "" : "s") staged."
+            + (staged > 0 ? " Press Apply to write them." : "")
         var lines = [
-            "\(staged) value\(staged == 1 ? "" : "s") staged. Press Apply to write them.",
+            stagedLine,
             "\(unchanged) value\(unchanged == 1 ? "" : "s") already matched this Mac.",
         ]
+        if cleared > 0 {
+            lines.append("\(cleared) staged edit\(cleared == 1 ? "" : "s") cleared because the imported value already matched this Mac.")
+        }
         if !warnings.isEmpty {
             lines.append("")
             lines.append(contentsOf: warnings)
@@ -105,11 +117,16 @@ enum ProfileError: Error, LocalizedError {
 extension SettingsProfile {
     /// Resolves a profile against this app's registry. Matching is by domain and key,
     /// so ids may change between versions. Anything the registry does not have, cannot
-    /// parse, or declares as a different type is skipped and reported.
+    /// parse, or declares as a different type is skipped and reported. Values come back
+    /// typed, so the caller stages them without re-parsing or re-validating.
     static func plan(_ profile: SettingsProfile, settings: [DefaultSetting]) -> ProfileImport {
         var result = ProfileImport()
+        // First setting wins on a duplicate domain+key: one entry per target, first
+        // occurrence wins entirely. The shipped registry forbids duplicates, but
+        // the seam must not trap on them.
         let byTarget = Dictionary(
-            uniqueKeysWithValues: settings.map { ("\($0.domain)\u{0}\($0.key)", $0) }
+            settings.map { ("\($0.domain)\u{0}\($0.key)", $0) },
+            uniquingKeysWith: { first, _ in first }
         )
         var seen = Set<String>()
         for entry in profile.values {
@@ -136,7 +153,7 @@ extension SettingsProfile {
                 result.skipped.append("\(setting.id): value does not match its type")
                 continue
             }
-            result.values[setting.id] = parsed.canonicalText
+            result.values.append(PlannedValue(setting: setting, value: parsed))
         }
         return result
     }

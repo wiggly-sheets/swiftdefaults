@@ -8,75 +8,108 @@ final class RegistryTests: XCTestCase {
     /// Also the `Bundle.module` check: this only passes if `tweaks.json` resolves from
     /// inside the test bundle. The count is not pinned here — it moves whenever a
     /// tweak is added — and the registry itself is still asserted non-empty.
-    @MainActor
     func testRegistryLoadsFromBundleModule() throws {
-        let entries = try SettingsViewModel().loadRegistry()
-        XCTAssertFalse(entries.isEmpty)
+        XCTAssertFalse(try Registry.load().isEmpty)
     }
 
     /// A picker built from `options` must be able to show the setting's own on and off
-    /// state. `loadRegistry` already rejects duplicate ids and targets, so that needs no
+    /// state. `load()` already rejects duplicate ids and targets, so that needs no
     /// separate test here.
-    @MainActor
     func testOptionsContainOnAndOffValues() throws {
-        for entry in try SettingsViewModel().loadRegistry() {
+        for entry in try Registry.load() {
             guard let options = entry.options else { continue }
             XCTAssertTrue(options.contains(entry.onValue), "\(entry.id) options miss onValue \(entry.onValue)")
             XCTAssertTrue(options.contains(entry.offValue), "\(entry.id) options miss offValue \(entry.offValue)")
         }
     }
 
+    /// Every shipped category has a catalog entry, so the sidebar has one group and icon
+    /// table. `load()` already validates, so this also pins that `validate()` accepts
+    /// the shipped registry.
+    func testEveryRegistryCategoryIsInTheCatalog() throws {
+        let known = Set(CategoryCatalog.all.map(\.name))
+        for entry in try Registry.load() {
+            XCTAssertTrue(known.contains(entry.category), "category \(entry.category) is missing from CategoryCatalog")
+        }
+    }
+
     // MARK: - Rejected registries
 
-    @MainActor
     func testValidateRejectsDuplicateID() throws {
-        let entries = try makeSettings("[" + [entryJSON(id: "same"), entryJSON(id: "same")].joined(separator: ",") + "]")
-        XCTAssertThrowsError(try SettingsViewModel.validate(entries)) { error in
+        let entries = try makeSettings("[" + [entryJSON(id: "same", category: "Dock"), entryJSON(id: "same", category: "Dock")].joined(separator: ",") + "]")
+        XCTAssertThrowsError(try Registry.validate(entries)) { error in
             XCTAssertTrue("\(error)".contains("id same"), "\(error)")
         }
     }
 
-    @MainActor
     func testValidateRejectsDuplicateDomainAndKey() throws {
         let entries = try makeSettings("[" + [
-            entryJSON(id: "a", domain: "com.apple.dock", key: "autohide"),
-            entryJSON(id: "b", domain: "com.apple.dock", key: "autohide"),
+            entryJSON(id: "a", category: "Dock", domain: "com.apple.dock", key: "autohide"),
+            entryJSON(id: "b", category: "Dock", domain: "com.apple.dock", key: "autohide"),
         ].joined(separator: ",") + "]")
-        XCTAssertThrowsError(try SettingsViewModel.validate(entries)) { error in
+        XCTAssertThrowsError(try Registry.validate(entries)) { error in
             XCTAssertTrue("\(error)".contains("domain+key"), "\(error)")
         }
     }
 
-    @MainActor
     func testValidateRejectsHalfSplitCategory() throws {
         let entries = try makeSettings("[" + [
             entryJSON(id: "a", category: "Dock", subcategory: "Behaviour"),
             entryJSON(id: "b", category: "Dock", key: "tilesize"),
         ].joined(separator: ",") + "]")
-        XCTAssertThrowsError(try SettingsViewModel.validate(entries)) { error in
+        XCTAssertThrowsError(try Registry.validate(entries)) { error in
             XCTAssertTrue("\(error)".contains("subcategory"), "\(error)")
         }
     }
 
-    @MainActor
     func testValidateAcceptsFullySplitAndFullyFlatCategories() throws {
         let split = try makeSettings("[" + [
             entryJSON(id: "a", category: "Dock", subcategory: "Behaviour"),
             entryJSON(id: "b", category: "Dock", subcategory: "Layout", key: "tilesize"),
         ].joined(separator: ",") + "]")
-        XCTAssertNoThrow(try SettingsViewModel.validate(split))
+        XCTAssertNoThrow(try Registry.validate(split))
         let flat = try makeSettings("[" + [
             entryJSON(id: "a", category: "Dock"),
             entryJSON(id: "b", category: "Dock", key: "tilesize"),
         ].joined(separator: ",") + "]")
-        XCTAssertNoThrow(try SettingsViewModel.validate(flat))
+        XCTAssertNoThrow(try Registry.validate(flat))
     }
 
-    @MainActor
     func testValidateRejectsKeyLeadingHyphen() throws {
-        let entries = try makeSettings("[" + entryJSON(id: "a", key: "-autohide") + "]")
-        XCTAssertThrowsError(try SettingsViewModel.validate(entries)) { error in
+        let entries = try makeSettings("[" + entryJSON(id: "a", category: "Dock", key: "-autohide") + "]")
+        XCTAssertThrowsError(try Registry.validate(entries)) { error in
             XCTAssertTrue("\(error)".contains("domain/key"), "\(error)")
         }
+    }
+
+    func testValidateRejectsUnknownCategory() throws {
+        let entries = try makeSettings("[" + entryJSON(id: "a", category: "Probe") + "]")
+        XCTAssertThrowsError(try Registry.validate(entries)) { error in
+            XCTAssertTrue("\(error)".contains("unknown category Probe"), "\(error)")
+        }
+    }
+
+    // MARK: - Sidebar grouping
+
+    /// Defensive only: validated registries reject unknown categories at load
+    /// (see `testValidateRejectsUnknownCategory`), so this exercises grouping fed
+    /// unvalidated seam settings directly. An unknown category falls into the
+    /// `Other` group instead of vanishing.
+    func testSidebarGroupsFollowCatalogOrderAndKeepUnknownCategories() throws {
+        let entries = try makeSettings("[" + [
+            entryJSON(id: "a", category: "Dock", subcategory: "Behaviour"),
+            entryJSON(id: "b", category: "Dock", subcategory: "Behaviour", key: "tilesize"),
+            entryJSON(id: "c", category: "Keyboard"),
+            entryJSON(id: "d", category: "Probe"),
+        ].joined(separator: ",") + "]")
+        let groups = SidebarModel.groups(for: entries)
+        XCTAssertEqual(groups.map(\.name), ["System", "Input", CategoryCatalog.fallbackGroup])
+        let dock = try XCTUnwrap(groups[0].categories.first)
+        XCTAssertEqual(dock.name, "Dock")
+        XCTAssertEqual(dock.icon, "dock.rectangle")
+        XCTAssertEqual(dock.subcategories, [SidebarSubcategory(name: "Behaviour", count: 2)])
+        XCTAssertEqual(groups[1].categories.map(\.name), ["Keyboard"])
+        XCTAssertEqual(groups[2].categories.map(\.name), ["Probe"])
+        XCTAssertEqual(groups[2].categories[0].icon, CategoryCatalog.fallbackIcon)
     }
 }

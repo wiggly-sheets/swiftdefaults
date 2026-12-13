@@ -2,7 +2,8 @@ import Foundation
 import XCTest
 @testable import SwiftDefaults
 
-/// Pure-function contracts. No test here spawns `defaults` or touches a real domain.
+/// Pure-function and state-model contracts. No test here spawns `defaults` or touches
+/// a real domain.
 final class ParsingTests: XCTestCase {
 
     // MARK: - Boolean spelling
@@ -10,26 +11,37 @@ final class ParsingTests: XCTestCase {
     /// Both spellings are real `defaults read` output: `com.apple.dock autohide`
     /// prints `1`, `com.apple.finder CreateDesktop` prints `true`. The typed value
     /// parser keeps the meaning whichever spelling the domain printed.
-    @MainActor
     func testBooleanParsingAcceptsBothSpellings() throws {
-        let viewModel = SettingsViewModel()
-        XCTAssertEqual(viewModel.boolean("1"), true)
-        XCTAssertEqual(viewModel.boolean("true"), true)
-        XCTAssertEqual(viewModel.boolean("0"), false)
-        XCTAssertEqual(viewModel.boolean("false"), false)
+        XCTAssertEqual(SettingValue.boolean("1"), true)
+        XCTAssertEqual(SettingValue.boolean("true"), true)
+        XCTAssertEqual(SettingValue.boolean("0"), false)
+        XCTAssertEqual(SettingValue.boolean("false"), false)
         let setting = try makeSetting(entryJSON(id: "bool"))
-        XCTAssertEqual(viewModel.value(for: setting, stringValue: "true"), .boolean(true))
-        XCTAssertEqual(viewModel.value(for: setting, stringValue: "1"), .boolean(true))
-        XCTAssertEqual(viewModel.value(for: setting, stringValue: "false"), .boolean(false))
-        XCTAssertEqual(viewModel.value(for: setting, stringValue: "0"), .boolean(false))
+        XCTAssertEqual(SettingValue.parse("true", as: setting.type), .boolean(true))
+        XCTAssertEqual(SettingValue.parse("1", as: setting.type), .boolean(true))
+        XCTAssertEqual(SettingValue.parse("false", as: setting.type), .boolean(false))
+        XCTAssertEqual(SettingValue.parse("0", as: setting.type), .boolean(false))
     }
 
-    @MainActor
     func testBooleanParsingRejectsOtherText() {
-        let viewModel = SettingsViewModel()
         for text in ["", " ", "yes", "no", "2", "-1", "True", "TRUE", " true", "true ", "0.0", "null"] {
-            XCTAssertNil(viewModel.boolean(text), "\(text.debugDescription) must not parse as a boolean")
+            XCTAssertNil(SettingValue.boolean(text), "\(text.debugDescription) must not parse as a boolean")
         }
+    }
+
+    /// The typed comparison behind the row's on/off state: a staged edit wins over disk.
+    func testIsOnUsesTheTypedValueAndLetsAStagedEditWin() throws {
+        let setting = try makeSetting(entryJSON(id: "bool"))
+        var live = LiveSetting(setting: setting)
+        XCTAssertFalse(live.isOn)
+        live.current = .boolean(true)
+        XCTAssertTrue(live.isOn)
+        live.current = .boolean(false)
+        XCTAssertFalse(live.isOn)
+        live.staged = .boolean(true)
+        XCTAssertTrue(live.isOn)
+        live.staged = nil
+        XCTAssertFalse(live.isOn)
     }
 
     // MARK: - Absence detection
@@ -63,47 +75,40 @@ final class ParsingTests: XCTestCase {
 
     // MARK: - Value parser
 
-    @MainActor
     func testIntegerRejectsNonNumbers() throws {
-        let viewModel = SettingsViewModel()
         let setting = try makeSetting(entryJSON(id: "int", type: "integer", on: "20", off: "0"))
-        XCTAssertEqual(viewModel.value(for: setting, stringValue: "20"), .integer(20))
-        XCTAssertNil(viewModel.value(for: setting, stringValue: "not-a-number"))
-        XCTAssertNil(viewModel.value(for: setting, stringValue: "20.0"))
-        XCTAssertNil(viewModel.value(for: setting, stringValue: ""))
+        XCTAssertEqual(SettingValue.parse("20", as: setting.type), .integer(20))
+        XCTAssertNil(SettingValue.parse("not-a-number", as: setting.type))
+        XCTAssertNil(SettingValue.parse("20.0", as: setting.type))
+        XCTAssertNil(SettingValue.parse("", as: setting.type))
     }
 
-    @MainActor
     func testFloatRejectsNonNumbersAndNonFinite() throws {
-        let viewModel = SettingsViewModel()
         let setting = try makeSetting(entryJSON(id: "float", type: "float", on: "1.5", off: "0"))
-        XCTAssertEqual(viewModel.value(for: setting, stringValue: "1.5"), .float(1.5))
-        XCTAssertNil(viewModel.value(for: setting, stringValue: "not-a-number"))
-        XCTAssertNil(viewModel.value(for: setting, stringValue: "nan"))
-        XCTAssertNil(viewModel.value(for: setting, stringValue: "inf"))
+        XCTAssertEqual(SettingValue.parse("1.5", as: setting.type), .float(1.5))
+        XCTAssertNil(SettingValue.parse("not-a-number", as: setting.type))
+        XCTAssertNil(SettingValue.parse("nan", as: setting.type))
+        XCTAssertNil(SettingValue.parse("inf", as: setting.type))
     }
 
     /// A string read back keeps edge spaces verbatim; trimming would silently rewrite
     /// values like `" EEE d MMM HH:mm:ss "`.
-    @MainActor
     func testStringKeepsEdgeSpacesVerbatim() throws {
-        let viewModel = SettingsViewModel()
         let setting = try makeSetting(entryJSON(id: "str", type: "string", on: "\" EEE d MMM HH:mm:ss \"", off: "\"\""))
         let text = "  spaced out  "
-        XCTAssertEqual(viewModel.value(for: setting, stringValue: text), .string(text))
-        XCTAssertEqual(viewModel.displayString(.string(text)), text)
+        XCTAssertEqual(SettingValue.parse(text, as: setting.type), .string(text))
+        XCTAssertEqual(SettingValue.string(text).canonicalText, text)
     }
 
     /// The app's own canonical display form drops the fraction from a whole float, so a
     /// value read as `10.0` displays and compares as `10`, matching what it stages.
-    @MainActor
-    func testDisplayStringPrintsWholeFloatWithoutFraction() {
-        let viewModel = SettingsViewModel()
-        XCTAssertEqual(viewModel.displayString(.float(10.0)), "10")
+    func testCanonicalTextPrintsWholeFloatWithoutFraction() {
+        XCTAssertEqual(SettingValue.float(10.0).canonicalText, "10")
+        XCTAssertEqual(SettingValue.float(1.5).canonicalText, "1.5")
     }
 
     /// `type: float` with a whole JSON number must stay a float. Decoding it as an
-    /// integer would make `Int64`-only paths and `matchesOn` disagree with the file.
+    /// integer would make `Int64`-only paths and the on/off comparison disagree with the file.
     func testWholeJSONNumberOnFloatEntryStaysFloat() throws {
         let floatSetting = try makeSetting(entryJSON(id: "whole-float", type: "float", on: "10", off: "0"))
         XCTAssertEqual(floatSetting.onValue, .float(10))
@@ -120,107 +125,151 @@ final class ParsingTests: XCTestCase {
             entryJSON(id: "bool-string", type: "boolean", on: "\"true\""),
             entryJSON(id: "string-bool", type: "string", on: "true"),
             entryJSON(id: "float-string", type: "float", on: "\"1.5\""),
+            entryJSON(id: "int-string", type: "integer", on: "\"10\""),
+            entryJSON(id: "bool-number", type: "boolean", on: "1"),
         ]
         for entry in entries {
             XCTAssertThrowsError(try makeSetting(entry), entry)
         }
     }
 
+    /// Options decode through the same type-driven path as the values themselves.
+    func testOptionsDecodeByDeclaredType() throws {
+        let setting = try makeSetting(entryJSON(
+            id: "stepper",
+            type: "integer",
+            on: "5",
+            off: "0",
+            extra: ", \"options\": [0, 5, 10]"
+        ))
+        XCTAssertEqual(setting.options, [.integer(0), .integer(5), .integer(10)])
+        XCTAssertThrowsError(try makeSetting(entryJSON(
+            id: "bad-options",
+            type: "integer",
+            on: "5",
+            off: "0",
+            extra: ", \"options\": [\"five\"]"
+        )))
+    }
+
     // MARK: - Absent-key fallback
 
     /// Shown for a key with nothing on disk: `defaultValue` when present, else `offValue`.
-    @MainActor
     func testAbsentKeyPrefersDefaultValueThenOffValue() throws {
-        let viewModel = SettingsViewModel()
         let withDefault = try makeSetting(
             entryJSON(id: "with-default", type: "integer", on: "2", off: "1", extra: ", \"defaultValue\": 7")
         )
-        XCTAssertEqual(viewModel.stagedString(withDefault), "7")
+        XCTAssertEqual(LiveSetting(setting: withDefault).displayed.canonicalText, "7")
         let withoutDefault = try makeSetting(entryJSON(id: "no-default", type: "boolean", on: "true", off: "false"))
-        XCTAssertEqual(viewModel.stagedString(withoutDefault), "0")
+        XCTAssertEqual(LiveSetting(setting: withoutDefault).displayed.canonicalText, "0")
+    }
+
+    // MARK: - Revert lifecycle
+
+    /// A revert leaves disk at the captured value, so the capture has to stay: dropping it
+    /// made the next Apply of the same tweak fail with "No original captured" for the rest
+    /// of the session, because nothing re-reads the registry once it is loaded.
+    func testRevertKeepsCaptureSoTheSameTweakCanBeAppliedAgain() throws {
+        let setting = try makeSetting(entryJSON(id: "bool"))
+        var live = LiveSetting(setting: setting)
+        live.original = .value(.boolean(false))
+        live.staged = .boolean(true)
+        live.current = .boolean(true)
+        live.applied = true
+
+        live.markReverted()
+        XCTAssertEqual(live.current, .boolean(false))
+        XCTAssertNil(live.staged)
+        XCTAssertFalse(live.applied)
+        XCTAssertNotNil(live.original, "the capture must survive a revert")
+
+        live.staged = .boolean(true)
+        XCTAssertNotNil(live.original, "the next Apply still needs an original to revert to")
+    }
+
+    /// A key that did not exist before the session is deleted on revert, and still
+    /// reports the registry fallback afterwards.
+    func testRevertOfAnAbsentKeyFallsBackToTheRegistryValue() throws {
+        let setting = try makeSetting(entryJSON(id: "bool", extra: ", \"defaultValue\": false"))
+        var live = LiveSetting(setting: setting)
+        live.original = .absent
+        live.current = .boolean(true)
+        live.applied = true
+        live.markReverted()
+        XCTAssertEqual(live.current, .boolean(false))
+        XCTAssertEqual(live.original, .absent)
     }
 
     // MARK: - Folder staging
 
-    func testStagedFolderValuePrefersListedOptionLiteral() {
+    func testStagedFolderValuePrefersListedOptionLiteral() throws {
+        let setting = try makeSetting(entryJSON(
+            id: "folder",
+            type: "string",
+            on: "\"~/Desktop\"",
+            off: "\"~/Desktop\"",
+            extra: ", \"options\": [\"~/Desktop\", \"/Volumes/Work\"]"
+        ))
+        let control = SettingControl(setting: setting)
+        XCTAssertTrue(control.isFolderSetting)
+        XCTAssertEqual(control.folderOptions, ["~/Desktop", "/Volumes/Work"])
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        XCTAssertEqual(
-            DefaultSetting.stagedFolderValue(options: ["~/Desktop", "/Volumes/Work"], chosenPath: "\(home)/Desktop"),
-            "~/Desktop"
-        )
-        XCTAssertEqual(
-            DefaultSetting.stagedFolderValue(options: ["~/Desktop"], chosenPath: "/Volumes/Other"),
-            "/Volumes/Other"
-        )
+        XCTAssertEqual(control.stagedFolderValue(chosenPath: "\(home)/Desktop"), "~/Desktop")
+        XCTAssertEqual(control.stagedFolderValue(chosenPath: "/Volumes/Other"), "/Volumes/Other")
     }
 
-    // MARK: - Staging and comparison (in memory only, nothing is written)
+    // MARK: - Staging (in memory only, nothing is written)
 
     /// Staging a string keeps the spaces the user typed. Trimming here would silently
     /// rewrite values like `" EEE d MMM HH:mm:ss "`.
     @MainActor
     func testStringStagingKeepsEdgeSpacesVerbatim() throws {
-        let viewModel = SettingsViewModel()
         let setting = try makeSetting(entryJSON(id: "str", type: "string", on: "\"\"", off: "\"\""))
+        let viewModel = SettingsViewModel(settings: [setting])
         viewModel.stageOption(setting, stringValue: "  spaced out  ")
-        XCTAssertEqual(viewModel.pendingValues["str"], "  spaced out  ")
+        XCTAssertEqual(viewModel.state(setting)?.staged, .string("  spaced out  "))
         XCTAssertEqual(viewModel.stagedString(setting), "  spaced out  ")
     }
 
     /// A staged integer folds to its canonical form; a staged float is trimmed only.
     @MainActor
     func testNumericStagingIsCanonical() throws {
-        let viewModel = SettingsViewModel()
         let int = try makeSetting(entryJSON(id: "int", type: "integer", on: "20", off: "0"))
-        viewModel.stageOption(int, stringValue: " 20.0 ")
-        XCTAssertEqual(viewModel.pendingValues["int"], "20")
         let float = try makeSetting(entryJSON(id: "float", type: "float", on: "1.5", off: "0"))
+        let viewModel = SettingsViewModel(settings: [int, float])
+        viewModel.stageOption(int, stringValue: " 20.0 ")
+        XCTAssertEqual(viewModel.state(int)?.staged, .integer(20))
         viewModel.stageOption(float, stringValue: " 1.5 ")
-        XCTAssertEqual(viewModel.pendingValues["float"], "1.5")
+        XCTAssertEqual(viewModel.state(float)?.staged, .float(1.5))
         XCTAssertNil(viewModel.errorMessage)
     }
 
     /// Unparseable input must not be staged at all.
     @MainActor
     func testUnparseableStagingIsRejected() throws {
-        let viewModel = SettingsViewModel()
         let int = try makeSetting(entryJSON(id: "int", type: "integer", on: "20", off: "0"))
+        let viewModel = SettingsViewModel(settings: [int])
         viewModel.stageOption(int, stringValue: "not-a-number")
-        XCTAssertNil(viewModel.pendingValues["int"])
+        XCTAssertNil(viewModel.state(int)?.staged)
         XCTAssertNotNil(viewModel.errorMessage)
     }
 
     @MainActor
-    func testBooleanToggleStagesCanonicalSpelling() throws {
-        let viewModel = SettingsViewModel()
+    func testBooleanToggleStagesTypedValueAndDrivesIsOn() throws {
         let setting = try makeSetting(entryJSON(id: "bool"))
+        let viewModel = SettingsViewModel(settings: [setting])
         viewModel.stage(setting, on: true)
-        XCTAssertEqual(viewModel.pendingValues["bool"], "1")
+        XCTAssertEqual(viewModel.state(setting)?.staged, .boolean(true))
         XCTAssertTrue(viewModel.stagedIsOn(setting))
+        // The untouched value already is offValue, so staging it back is no change.
         viewModel.stage(setting, on: false)
-        XCTAssertEqual(viewModel.pendingValues["bool"], "0")
+        XCTAssertNil(viewModel.state(setting)?.staged)
         XCTAssertFalse(viewModel.stagedIsOn(setting))
-    }
-
-    /// `defaults read` prints 0.0 as "0" and a boolean as "1" or "true" depending on
-    /// the domain, so every comparison has to speak both.
-    @MainActor
-    func testMatchesOnSpeaksBothNumericAndBooleanSpellings() {
-        let viewModel = SettingsViewModel()
-        XCTAssertTrue(viewModel.matchesOn(current: "1", onValue: .boolean(true)))
-        XCTAssertTrue(viewModel.matchesOn(current: "true", onValue: .boolean(true)))
-        XCTAssertFalse(viewModel.matchesOn(current: "1", onValue: .boolean(false)))
-        XCTAssertFalse(viewModel.matchesOn(current: "false", onValue: .boolean(true)))
-        XCTAssertTrue(viewModel.matchesOn(current: "10", onValue: .integer(10)))
-        XCTAssertFalse(viewModel.matchesOn(current: "10.0", onValue: .integer(10)))
-        XCTAssertTrue(viewModel.matchesOn(current: "10", onValue: .float(10)))
-        XCTAssertTrue(viewModel.matchesOn(current: "10.0", onValue: .float(10)))
-        XCTAssertTrue(viewModel.matchesOn(current: " text ", onValue: .string(" text ")))
     }
 
     // MARK: - Container rendering
 
-    /// `captureOriginal` refuses to capture text starting with `{` or `(`, so a rendered
+    /// The refresh path refuses to capture text starting with `{` or `(`, so a rendered
     /// container that lost its marker would be captured as a String and written back
     /// wrong. A scalar must not gain a marker either.
     func testRenderedValuesMarkContainersOnly() {
@@ -261,26 +310,40 @@ final class ParsingTests: XCTestCase {
 
     /// `Int(_:)` traps on NaN, infinity and out-of-range doubles, and this runs while
     /// drawing the row. Nothing here may trap.
-    @MainActor
-    func testSafeIntClampsInsteadOfTrapping() throws {
-        let row = SettingRowView(setting: try makeSetting(
+    func testIntegerClampDoesNotTrap() throws {
+        let control = SettingControl(setting: try makeSetting(
             entryJSON(id: "stepper", type: "integer", on: "5", off: "0", extra: ", \"options\": [0, 5, 10]")
         ))
         // Integers that convert exactly are returned as they are, out of range included:
         // the display path must show what is on disk, not a clamped lie.
-        XCTAssertEqual(row.safeInt(3), 3)
-        XCTAssertEqual(row.safeInt(999), 999)
-        XCTAssertEqual(row.safeInt(-5), -5)
+        XCTAssertEqual(control.integer(3), 3)
+        XCTAssertEqual(control.integer(999), 999)
+        XCTAssertEqual(control.integer(-5), -5)
         // Everything `Int(exactly:)` refuses is brought back into the control's range.
-        XCTAssertEqual(row.safeInt(.nan), 0)
-        XCTAssertEqual(row.safeInt(.infinity), 10)
-        XCTAssertEqual(row.safeInt(-.infinity), 0)
-        XCTAssertEqual(row.safeInt(Double(Int64.max)), 10)
-        XCTAssertEqual(row.safeInt(9_223_372_036_854_775_808), 10)
-        XCTAssertEqual(row.safeInt(1e300), 10)
+        XCTAssertEqual(control.integer(.nan), 0)
+        XCTAssertEqual(control.integer(.infinity), 10)
+        XCTAssertEqual(control.integer(-.infinity), 0)
+        XCTAssertEqual(control.integer(Double(Int64.max)), 10)
+        XCTAssertEqual(control.integer(9_223_372_036_854_775_808), 10)
+        XCTAssertEqual(control.integer(1e300), 10)
         // Same clamp with no declared options: the range is the built-in `0...512`.
-        let freeRow = SettingRowView(setting: try makeSetting(entryJSON(id: "free-stepper", type: "integer", on: "20", off: "0")))
-        XCTAssertEqual(freeRow.safeInt(.nan), 0)
-        XCTAssertEqual(freeRow.safeInt(1e300), 512)
+        let free = SettingControl(setting: try makeSetting(entryJSON(id: "free-stepper", type: "integer", on: "20", off: "0")))
+        XCTAssertEqual(free.integer(.nan), 0)
+        XCTAssertEqual(free.integer(1e300), 512)
+    }
+
+    /// The stepper label shows the typed value, and the staged text keeps the declared
+    /// type: whole positions for integers, decimals otherwise.
+    func testStepValueAndTextKeepTheDeclaredType() throws {
+        let int = SettingControl(setting: try makeSetting(
+            entryJSON(id: "stepper", type: "integer", on: "5", off: "0")
+        ))
+        XCTAssertEqual(int.stepValue(for: "12").canonicalText, "12")
+        XCTAssertEqual(int.stepText(12), "12")
+        let float = SettingControl(setting: try makeSetting(
+            entryJSON(id: "float-stepper", type: "float", on: "1.5", off: "0")
+        ))
+        XCTAssertEqual(float.stepText(2.5), "2.5")
+        XCTAssertEqual(float.stepText(3), "3")
     }
 }

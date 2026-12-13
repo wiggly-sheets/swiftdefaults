@@ -2,23 +2,24 @@ import SwiftUI
 
 struct StatusCircle: View {
     let isEnabled: Bool
+
     var body: some View {
+        if #available(macOS 26.0, *) {
+            dot
+                .padding(3)
+                .glassEffect(
+                    .regular.tint((isEnabled ? Color.green : Color.gray).opacity(0.3)),
+                    in: .circle
+                )
+        } else {
+            dot
+        }
+    }
+
+    private var dot: some View {
         Circle()
             .fill(isEnabled ? .green : .gray)
             .frame(width: 8, height: 8)
-    }
-}
-
-@available(macOS 26.0, *)
-struct GlassStatusCircle: View {
-    let isEnabled: Bool
-    var body: some View {
-        StatusCircle(isEnabled: isEnabled)
-            .padding(3)
-            .glassEffect(
-                .regular.tint((isEnabled ? Color.green : Color.gray).opacity(0.3)),
-                in: .circle
-            )
     }
 }
 
@@ -31,13 +32,8 @@ struct SettingRowView: View {
 
     var body: some View {
         HStack {
-            if #available(macOS 26.0, *) {
-                GlassStatusCircle(isEnabled: isEnabled)
-                    .accessibilityHidden(true)
-            } else {
-                StatusCircle(isEnabled: isEnabled)
-                    .accessibilityHidden(true)
-            }
+            StatusCircle(isEnabled: isEnabled)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(setting.title)
                     .font(.headline)
@@ -69,13 +65,16 @@ struct SettingRowView: View {
                 .help("Restore the value from before the first change")
                 .accessibilityLabel("Revert \(setting.title)")
             }
-            control
+            settingControl
         }
         .padding(.vertical, 4)
     }
 
+    /// Folder options and numeric stepping live in `SettingControl`; the row only binds.
+    private var control: SettingControl { SettingControl(setting: setting) }
+
     @ViewBuilder
-    private var control: some View {
+    private var settingControl: some View {
         if setting.type == .boolean {
             Toggle("", isOn: Binding(
                 get: { isEnabled },
@@ -85,7 +84,7 @@ struct SettingRowView: View {
             .toggleStyle(.switch)
             .accessibilityLabel(setting.title)
         } else if let options = setting.options {
-            let tags = options.map { viewModel.displayString($0) }
+            let tags = options.map(\.canonicalText)
             HStack(spacing: 8) {
                 // Long option text overlaps in a segmented control, so those become a
                 // menu; short choices stay one click away.
@@ -96,7 +95,7 @@ struct SettingRowView: View {
                     optionPicker(tags: tags)
                         .pickerStyle(.menu)
                 }
-                if setting.isFolderSetting {
+                if control.isFolderSetting {
                     chooseFolderButton
                 }
             }
@@ -121,13 +120,13 @@ struct SettingRowView: View {
         } else {
             Stepper(
                 value: Binding(
-                    get: { Double(currentString) ?? numericRange.lowerBound },
-                    set: { commitStep($0) }
+                    get: { Double(currentString) ?? control.numericRange.lowerBound },
+                    set: { viewModel.stageOption(setting, stringValue: control.stepText($0)) }
                 ),
-                in: numericRange,
+                in: control.numericRange,
                 step: setting.type == .integer ? 1 : 0.5
             ) {
-                Text(viewModel.displayString(stepDisplayValue))
+                Text(control.stepValue(for: currentString).canonicalText)
                     .monospacedDigit()
                     .frame(minWidth: 44, alignment: .trailing)
             }
@@ -180,10 +179,7 @@ struct SettingRowView: View {
             guard response == .OK, let chosen = panel.url?.path else { return }
             viewModel.stageOption(
                 setting,
-                stringValue: DefaultSetting.stagedFolderValue(
-                    options: setting.folderOptions,
-                    chosenPath: chosen
-                )
+                stringValue: control.stagedFolderValue(chosenPath: chosen)
             )
         }
     }
@@ -198,56 +194,6 @@ struct SettingRowView: View {
               isDirectory.boolValue
         else { return nil }
         return URL(fileURLWithPath: expanded)
-    }
-
-    private func commitStep(_ staged: Double) {
-        let text = setting.type == .integer
-            ? String(safeInt(staged))
-            : (staged == staged.rounded() ? String(safeInt(staged)) : String(staged))
-        viewModel.stageOption(setting, stringValue: text)
-    }
-
-    /// Clamp from the declared options when present, else a wide safe range.
-    private var numericRange: ClosedRange<Double> {
-        if let options = setting.options {
-            let numbers = options.compactMap { numericDouble($0) }
-            if let low = numbers.min(), let high = numbers.max(), low < high {
-                return low...high
-            }
-        }
-        return setting.type == .integer ? 0...512 : 0...100
-    }
-
-    private func numericDouble(_ value: SettingValue) -> Double? {
-        switch value {
-        case .integer(let number):
-            Double(number)
-        case .float(let number):
-            number
-        case .boolean, .string:
-            nil
-        }
-    }
-
-    private var stepDisplayValue: SettingValue {
-        let staged = Double(currentString) ?? numericRange.lowerBound
-        if setting.type == .integer {
-            return .integer(safeInt(staged))
-        }
-        return .float(staged)
-    }
-
-    /// `Int(_:)` traps on NaN, infinity, and values beyond Int range, and this runs while
-    /// drawing the row. Returns any exactly-convertible integer verbatim — including
-    /// values outside the control's range, because `stepDisplayValue` must show what
-    /// is on disk rather than a clamped lie — and only clamps when `Int(exactly:)`
-    /// would fail.
-    func safeInt(_ number: Double) -> Int {
-        if let exact = Int(exactly: number) { return exact }
-        let clamped = number.isNaN
-            ? numericRange.lowerBound
-            : min(max(number, numericRange.lowerBound), numericRange.upperBound)
-        return Int(exactly: clamped) ?? 0
     }
 
     private var isEnabled: Bool {

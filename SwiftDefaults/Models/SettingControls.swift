@@ -1,0 +1,88 @@
+import Foundation
+
+/// Row-control values for one setting: the folder options a string setting offers and
+/// the range and step text its stepper needs. Pure, so the row view only binds them.
+struct SettingControl {
+    let setting: DefaultSetting
+
+    // MARK: - Folder settings
+
+    /// A string setting whose every option is a `~/` or `/` path. Those rows get a
+    /// folder chooser next to the option picker; no registry field says so.
+    var isFolderSetting: Bool {
+        guard setting.type == .string, let options = setting.options, !options.isEmpty else {
+            return false
+        }
+        return options.allSatisfy { value in
+            guard case .string(let path) = value else { return false }
+            return path.hasPrefix("~/") || path.hasPrefix("/")
+        }
+    }
+
+    /// Options of a folder setting as text, the form the chooser compares against.
+    var folderOptions: [String] {
+        (setting.options ?? []).compactMap { value in
+            guard case .string(let path) = value else { return nil }
+            return path
+        }
+    }
+
+    /// Text to stage for a folder the user picked. A pick that lands on one of the
+    /// options stages that option's literal form, so re-picking the current value is
+    /// not a change; any other folder stages the absolute path as given. Values are
+    /// only compared after tilde expansion — the app writes `~/` literally, because
+    /// that is the form macOS stores and expands.
+    func stagedFolderValue(chosenPath: String) -> String {
+        folderOptions.first { ($0 as NSString).expandingTildeInPath == chosenPath } ?? chosenPath
+    }
+
+    // MARK: - Numeric settings
+
+    /// Clamp from the declared options when present, else a wide safe range.
+    var numericRange: ClosedRange<Double> {
+        if let options = setting.options {
+            let numbers = options.compactMap(Self.number)
+            if let low = numbers.min(), let high = numbers.max(), low < high {
+                return low...high
+            }
+        }
+        return setting.type == .integer ? 0...512 : 0...100
+    }
+
+    /// `Int(_:)` traps on NaN, infinity, and values beyond Int range, and this runs while
+    /// drawing the row. Returns any exactly-convertible integer verbatim — including
+    /// values outside the control's range, because the stepper label must show what is
+    /// on disk rather than a clamped lie — and only clamps when `Int(exactly:)` fails.
+    func integer(_ number: Double) -> Int {
+        if let exact = Int(exactly: number) { return exact }
+        let clamped = number.isNaN
+            ? numericRange.lowerBound
+            : min(max(number, numericRange.lowerBound), numericRange.upperBound)
+        return Int(exactly: clamped) ?? 0
+    }
+
+    /// Typed stepper position for the text on screen, for the label.
+    func stepValue(for text: String) -> SettingValue {
+        let number = Double(text) ?? numericRange.lowerBound
+        return setting.type == .integer ? .integer(integer(number)) : .float(number)
+    }
+
+    /// Text to stage for a stepper position.
+    func stepText(_ staged: Double) -> String {
+        if setting.type == .integer {
+            return String(integer(staged))
+        }
+        return staged == staged.rounded() ? String(integer(staged)) : String(staged)
+    }
+
+    private static func number(_ value: SettingValue) -> Double? {
+        switch value {
+        case .integer(let number):
+            Double(number)
+        case .float(let number):
+            number
+        case .boolean, .string:
+            nil
+        }
+    }
+}

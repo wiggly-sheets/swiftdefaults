@@ -2,7 +2,10 @@ import SwiftUI
 
 struct SidebarView: View {
     @EnvironmentObject private var viewModel: SettingsViewModel
-    @State private var expandedGroups: Set<String> = ["System", "Input", "Apps"]
+    // Catalog groups start expanded. The defensive `Other` fallback group is
+    // deliberately excluded: validated registries never produce it, and if an
+    // unvalidated seam setting does, it starts collapsed rather than expanded.
+    @State private var expandedGroups: Set<String> = Set(CategoryCatalog.groups)
     /// Split categories start open, so this holds the ones the user closed.
     @State private var collapsedCategories: Set<String> = []
 
@@ -14,7 +17,7 @@ struct SidebarView: View {
                 DisclosureGroup(isExpanded: groupBinding(for: group.name)) {
                     ForEach(group.categories) { category in
                         if category.subcategories.isEmpty {
-                            Label(category.name, systemImage: icon(for: category.name))
+                            Label(category.name, systemImage: category.icon)
                                 .tag(SidebarSelection.category(category.name))
                         } else {
                             DisclosureGroup(isExpanded: categoryBinding(for: category.name)) {
@@ -28,7 +31,7 @@ struct SidebarView: View {
                                     .tag(SidebarSelection.subcategory(category: category.name, name: subcategory.name))
                                 }
                             } label: {
-                                Label(category.name, systemImage: icon(for: category.name))
+                                Label(category.name, systemImage: category.icon)
                             }
                         }
                     }
@@ -64,54 +67,5 @@ struct SidebarView: View {
                 }
             }
         )
-    }
-
-    private func icon(for category: String) -> String {
-        switch category {
-        case "Finder":
-            "folder"
-        case "Dock":
-            "dock.rectangle"
-        case "Screenshots":
-            "camera"
-        case "Menu Bar":
-            "menubar.rectangle"
-        case "Trackpad":
-            "cursorarrow.rays"
-        case "Desktop":
-            "desktopcomputer"
-        case "Keyboard":
-            "keyboard"
-        case "Miscellaneous":
-            "squareshape.squareshape.dashed"
-        case "Window Manager":
-            "macwindow"
-        case "Mission Control":
-            "square.grid.3x3"
-        case "Mouse":
-            "cursorarrow.click"
-        case "Appearance":
-            "paintpalette"
-        case "Xcode":
-            "hammer"
-        case "TextEdit":
-            "doc.text"
-        case "Activity Monitor":
-            "gauge.with.dots.needle.67percent"
-        case "Safari":
-            "safari"
-        case "Feedback Assistant":
-            "exclamationmark.bubble"
-        case "Simulator":
-            "iphone.gen3"
-        case "Time Machine":
-            "clock.arrow.trianglehead.counterclockwise.rotate.90"
-        case "Messages":
-            "message"
-        case "Windows":
-            "macwindow.on.rectangle"
-        default:
-            "square.grid.2x2"
-        }
     }
 }

@@ -1,64 +1,19 @@
 import Combine
 import Foundation
 
-enum RegistryError: Error, LocalizedError {
-    case missingFile
-    case invalidEntry(String)
-    case duplicate(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .missingFile:
-            "Could not find tweaks.json in the app bundle."
-        case .invalidEntry(let detail):
-            "Invalid registry entry: \(detail)"
-        case .duplicate(let detail):
-            "Duplicate registry entry: \(detail)"
-        }
-    }
-}
-
-/// One subcategory section of a split category, with the item count the sidebar shows.
-struct Subcategory: Identifiable, Sendable {
-    let name: String
-    let count: Int
-
-    var id: String { name }
-}
-
-/// One sidebar category. `subcategories` is empty when the category stays flat.
-struct Category: Identifiable, Sendable {
-    let name: String
-    let subcategories: [Subcategory]
-
-    var id: String { name }
-}
-
-/// A sidebar section holding categories.
-struct CategoryGroup: Identifiable, Sendable {
-    let name: String
-    let categories: [Category]
-
-    var id: String { name }
-}
-
-/// What the sidebar has selected: a whole category or one of its subcategories.
-enum SidebarSelection: Hashable, Sendable {
-    case category(String)
-    case subcategory(category: String, name: String)
-}
-
-/// Loads the JSON registry, tracks live state, applies and reverts tweaks.
+/// Owns the loaded registry and the window's published state, and sequences stage /
+/// apply / reset / revert / discard. Everything else is delegated: registry checks in
+/// `Registry`, reading live values in `SettingsReader` over the injected
+/// `SettingsDisk`, profile transfer (export selection, import counting) in
+/// `ProfileTransfer`, relaunch prompt content in `AppRelaunch`, sidebar grouping and
+/// detail filtering in `SidebarModel`, and batching in `BatchExecutor`.
 @MainActor
 final class SettingsViewModel: ObservableObject {
-    @Published private(set) var settings: [DefaultSetting] = []
-    @Published private(set) var isOn: [String: Bool] = [:]
-    @Published private(set) var currentValues: [String: String] = [:]
+    @Published private(set) var states: [LiveSetting] = []
     @Published var selection: SidebarSelection?
     @Published var searchText = ""
     @Published private(set) var errorMessage: String?
     @Published private(set) var isLoading = false
-    @Published private(set) var pendingValues: [String: String] = [:]
     /// In-flight apply, reset or single revert. Set by the view model itself so every
     /// entry point takes part in the same re-entry guard.
     @Published private(set) var isApplying = false
@@ -67,115 +22,61 @@ final class SettingsViewModel: ObservableObject {
     @Published private(set) var relaunchApps: [String] = []
     @Published private(set) var relaunchNeedsLogout = false
 
-    /// Parsed values read at load. Ids in `capturedIds` with no entry here were absent on disk.
-    private var originalValues: [String: SettingValue] = [:]
-    private var capturedIds: Set<String> = []
-    /// Ids this session actually wrote, i.e. the only ones a revert can undo.
-    private var appliedIds: Set<String> = []
+    private var stateIndex: [String: Int] = [:]
 
-    private static let categoryGroups: [(name: String, categories: [String])] = [
-        ("System", ["Appearance", "Desktop", "Dock", "Finder", "Menu Bar", "Screenshots", "Window Manager", "Mission Control", "Miscellaneous", "Windows"]),
-        ("Input", ["Keyboard", "Trackpad", "Mouse"]),
-        ("Apps", ["Xcode", "TextEdit", "Safari", "Activity Monitor", "Feedback Assistant", "Simulator", "Time Machine", "Messages"]),
-    ]
+    private let disk: any SettingsDisk
 
-    var groupedCategories: [CategoryGroup] {
-        let present = Set(settings.map(\.category))
-        var groups = Self.categoryGroups.map { group in
-            CategoryGroup(
-                name: group.name,
-                categories: group.categories.filter { present.contains($0) }.map(node(for:))
-            )
-        }.filter { !$0.categories.isEmpty }
-        let grouped = Set(groups.flatMap { $0.categories.map(\.name) })
-        let ungrouped = present.subtracting(grouped).sorted()
-        if !ungrouped.isEmpty {
-            groups.append(CategoryGroup(name: "Other", categories: ungrouped.map(node(for:))))
-        }
-        return groups
+    /// `settings` is a preloaded-registry seam for tests; production starts empty and
+    /// fills through `load()`. `disk` defaults to the live engine; tests inject a fake.
+    init(settings: [DefaultSetting] = [], disk: any SettingsDisk = LiveSettingsDisk()) {
+        self.disk = disk
+        setStates(settings.map { LiveSetting(setting: $0) })
     }
 
-    /// Registry subcategories of a category, in first-seen order, each with its item count.
-    private func node(for category: String) -> Category {
-        var order: [String] = []
-        var counts: [String: Int] = [:]
-        for setting in settings where setting.category == category {
-            guard let subcategory = setting.subcategory else { continue }
-            if counts[subcategory] == nil {
-                order.append(subcategory)
-            }
-            counts[subcategory, default: 0] += 1
-        }
-        let subcategories = order.map { Subcategory(name: $0, count: counts[$0] ?? 0) }
-        return Category(name: category, subcategories: subcategories)
-    }
+    var settings: [DefaultSetting] { states.map(\.setting) }
+
+    var groupedCategories: [SidebarGroup] { SidebarModel.groups(for: settings) }
 
     var filteredSettings: [DefaultSetting] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let scoped: [DefaultSetting]
-        switch selection {
-        case .category(let name):
-            scoped = settings.filter { $0.category == name }
-        case .subcategory(let category, let name):
-            scoped = settings.filter { $0.category == category && $0.subcategory == name }
-        case nil:
-            scoped = settings
-        }
-        if query.isEmpty {
-            return scoped
-        }
-        return scoped.filter { setting in
-            setting.title.localizedCaseInsensitiveContains(query)
-                || setting.description.localizedCaseInsensitiveContains(query)
-                || setting.key.localizedCaseInsensitiveContains(query)
-                || setting.category.localizedCaseInsensitiveContains(query)
-                || setting.domain.localizedCaseInsensitiveContains(query)
-                || setting.id.localizedCaseInsensitiveContains(query)
-        }
+        SidebarModel.filteredSettings(settings, selection: selection, searchText: searchText)
     }
 
-    /// Title for the detail pane: the picked subcategory, else its category, else All.
     var selectedTitle: String {
-        switch selection {
-        case .category(let name), .subcategory(_, let name):
-            name
-        case nil:
-            "All"
-        }
+        SidebarModel.selectedTitle(for: selection)
+    }
+
+    // MARK: - Per-setting state
+
+    func state(_ setting: DefaultSetting) -> LiveSetting? {
+        stateIndex[setting.id].map { states[$0] }
     }
 
     func canRevert(_ setting: DefaultSetting) -> Bool {
-        appliedIds.contains(setting.id)
+        state(setting)?.applied ?? false
     }
 
-    var hasPending: Bool { !pendingValues.isEmpty }
-
-    var canRevertAll: Bool { !appliedIds.isEmpty }
-
-    var isResetDisabled: Bool { pendingValues.isEmpty && appliedIds.isEmpty }
-
-    /// Display value: staged pending edit wins over last applied state.
+    /// Display value: a staged edit wins over what is on disk.
     func stagedString(_ setting: DefaultSetting) -> String {
-        pendingValues[setting.id]
-            ?? currentValues[setting.id]
-            ?? fallbackString(for: setting)
+        state(setting)?.displayed.canonicalText ?? setting.fallbackValue.canonicalText
     }
 
     func stagedIsOn(_ setting: DefaultSetting) -> Bool {
-        if let pending = pendingValues[setting.id] {
-            return matchesOn(current: pending, onValue: setting.onValue)
-        }
-        return isOn[setting.id] ?? false
+        state(setting)?.isOn ?? false
     }
+
+    var pendingCount: Int { states.filter { $0.staged != nil }.count }
+
+    var hasPending: Bool { pendingCount > 0 }
+
+    var canRevertAll: Bool { states.contains { $0.applied } }
+
+    var isResetDisabled: Bool { !hasPending && !canRevertAll }
+
+    // MARK: - Staging (memory only; nothing reaches disk before applyPending)
 
     /// Stage a boolean edit locally; no disk write until applyPending.
     func stage(_ setting: DefaultSetting, on: Bool) {
-        let staged = canonicalString(on ? setting.onValue : setting.offValue)
-        if staged == currentValues[setting.id] {
-            pendingValues.removeValue(forKey: setting.id)
-        } else {
-            pendingValues[setting.id] = staged
-        }
+        stage(setting, value: on ? setting.onValue : setting.offValue)
     }
 
     /// Stage a non-boolean edit locally; validates without writing.
@@ -189,161 +90,168 @@ final class SettingsViewModel: ObservableObject {
             errorMessage = "Value for \(setting.id) exceeds 512 characters"
             return
         }
-        let staged = canonicalStaged(setting, stringValue)
-        guard value(for: setting, stringValue: staged) != nil else {
+        let canonical = SettingValue.canonicalText(stringValue, as: setting.type)
+        guard let value = SettingValue.parse(canonical, as: setting.type) else {
             errorMessage = "Could not parse value for \(setting.id)"
             return
         }
-        if staged == currentValues[setting.id] {
-            pendingValues.removeValue(forKey: setting.id)
-        } else {
-            pendingValues[setting.id] = staged
-        }
+        stage(setting, value: value)
     }
 
-    /// Canonical staged form: trim whitespace, fold whole integers ("20.0" -> "20").
-    /// String values keep edge spaces verbatim, and a leading `~/` as macOS stores it.
-    private func canonicalStaged(_ setting: DefaultSetting, _ stringValue: String) -> String {
-        SettingValue.canonicalText(stringValue, as: setting.type)
+    /// A value equal to what is on disk is not a change, so it clears the staged edit.
+    private func stage(_ setting: DefaultSetting, value: SettingValue) {
+        guard let index = stateIndex[setting.id] else { return }
+        states[index].staged = value == states[index].current ? nil : value
     }
 
     func discardPending() {
-        pendingValues = [:]
+        var next = states
+        for index in next.indices {
+            next[index].staged = nil
+        }
+        setStates(next)
     }
 
-    /// Writes all staged edits, clears pending, keeps failures staged.
-    /// Spawns run in parallel batches of 8 and published state lands once per batch,
-    /// so an N-id apply costs a small constant number of view invalidations, not 2N.
+    // MARK: - Disk
+
+    /// Writes all staged edits and keeps failures staged. Only edits present when the
+    /// run started are written; an edit staged meanwhile stays, and a written edit is
+    /// cleared only if it was not re-staged in the meantime.
     @discardableResult
     func applyPending() async -> Bool {
-        let staged = pendingValues
-        guard !staged.isEmpty else { return true }
         guard !isApplying else { return false }
+        let snapshot = states
+        var work: [(index: Int, setting: DefaultSetting, value: SettingValue)] = []
+        var ok = true
+        var firstError: String?
+        for (index, state) in snapshot.enumerated() {
+            guard let staged = state.staged else { continue }
+            guard state.original != nil else {
+                ok = false
+                if firstError == nil {
+                    firstError = "No original captured for \(state.setting.id); nothing was written"
+                }
+                continue
+            }
+            work.append((index, state.setting, staged))
+        }
+        guard !work.isEmpty else {
+            if !ok {
+                errorMessage = firstError
+            }
+            return ok
+        }
         isApplying = true
         defer { isApplying = false }
-        let byId = Dictionary(uniqueKeysWithValues: settings.map { ($0.id, $0) })
-        var failed: [String: String] = [:]
-        var lastError: String?
-        // Parse and eligibility cost no spawn, so they run here and keep an
-        // unwritable id out of the batch entirely.
-        var work: [(id: String, setting: DefaultSetting, staged: String, value: SettingValue)] = []
-        for (id, stringValue) in staged {
-            guard let setting = byId[id] else { continue }
-            guard let parsed = value(for: setting, stringValue: stringValue) else {
-                failed[id] = stringValue
-                lastError = "Could not parse value for \(id)"
+        let disk = self.disk
+        let outcomes = await BatchExecutor.map(work) { item in
+            do {
+                try await disk.write(item.value, for: item.setting)
+                return (true, "")
+            } catch {
+                return (false, error.localizedDescription)
+            }
+        }
+        var next = states
+        var written: Set<String> = []
+        for (item, outcome) in zip(work, outcomes) {
+            guard outcome.0 else {
+                ok = false
+                if firstError == nil {
+                    firstError = outcome.1
+                }
                 continue
             }
-            guard capturedIds.contains(setting.id) else {
-                failed[id] = stringValue
-                if lastError == nil { lastError = "No original captured for \(id); nothing was written" }
-                continue
+            next[item.index].current = item.value
+            next[item.index].applied = true
+            written.insert(item.setting.id)
+            if next[item.index].staged == snapshot[item.index].staged {
+                next[item.index].staged = nil
             }
-            work.append((id, setting, stringValue, parsed))
         }
-        var nextCurrent = currentValues
-        var nextOn = isOn
-        var writtenIds: Set<String> = []
-        for offset in stride(from: 0, to: work.count, by: 8) {
-            let chunk = Array(work[offset..<min(offset + 8, work.count)])
-            await withTaskGroup(of: (Int, SettingValue?, String?).self) { group in
-                for (index, item) in chunk.enumerated() {
-                    group.addTask {
-                        do {
-                            try await DefaultsEngine.write(item.value, for: item.setting)
-                            return (index, item.value, nil)
-                        } catch {
-                            return (index, nil, error.localizedDescription)
-                        }
-                    }
-                }
-                for await (index, written, failure) in group {
-                    let item = chunk[index]
-                    guard let written else {
-                        failed[item.id] = item.staged
-                        lastError = failure
-                        continue
-                    }
-                    nextCurrent[item.id] = canonicalString(written)
-                    nextOn[item.id] = matchesOn(current: item.staged, onValue: item.setting.onValue)
-                    appliedIds.insert(item.id)
-                    writtenIds.insert(item.id)
-                }
-            }
-            currentValues = nextCurrent
-            isOn = nextOn
-        }
-        pendingValues = failed
-        errorMessage = lastError
-        updateRelaunchPrompt(for: writtenIds)
-        return failed.isEmpty
+        setStates(next)
+        errorMessage = firstError
+        updateRelaunchPrompt(for: written)
+        return ok
     }
 
-    /// Discards pending edits, restores originals for applied tweaks.
-    /// Same batching as `applyPending`: parallel spawns, one publish per batch.
+    /// Discards edits staged when the run started, restores originals for applied
+    /// tweaks. Merge mirrors `applyPending`: a restore that succeeds clears staged
+    /// only if the edit was not re-staged meanwhile; a failed restore leaves staged
+    /// untouched, so edits staged during the run are never silently dropped (the
+    /// detail list is disabled during a run, so this is the programmatic seam).
     @discardableResult
     func resetAll() async -> Bool {
         guard !isApplying else { return false }
-        isApplying = true
-        defer { isApplying = false }
-        pendingValues = [:]
-        let byId = Dictionary(uniqueKeysWithValues: settings.map { ($0.id, $0) })
+        let snapshot = states
+        var work: [(index: Int, setting: DefaultSetting, original: LiveSetting.Original)] = []
         var ok = true
         var firstError: String?
-        var work: [(setting: DefaultSetting, original: SettingValue?)] = []
-        for id in Array(appliedIds) {
-            guard let setting = byId[id] else { continue }
-            guard capturedIds.contains(setting.id) else {
+        for (index, state) in snapshot.enumerated() where state.applied {
+            guard let original = state.original else {
                 ok = false
-                if firstError == nil { firstError = "No original value captured for \(id); nothing was changed." }
+                if firstError == nil {
+                    firstError = "No original value captured for \(state.setting.id); nothing was changed."
+                }
                 continue
             }
-            work.append((setting, originalValues[setting.id]))
+            work.append((index, state.setting, original))
         }
-        var nextCurrent = currentValues
-        var nextOn = isOn
-        var nextPending = pendingValues
-        var revertedIds: Set<String> = []
-        for offset in stride(from: 0, to: work.count, by: 8) {
-            let chunk = Array(work[offset..<min(offset + 8, work.count)])
-            await withTaskGroup(of: (Int, String?).self) { group in
-                for (index, item) in chunk.enumerated() {
-                    group.addTask {
-                        do {
-                            try await Self.restore(item.original, for: item.setting)
-                            return (index, nil)
-                        } catch {
-                            return (index, error.localizedDescription)
-                        }
-                    }
-                }
-                for await (index, failure) in group {
-                    guard failure == nil else {
-                        ok = false
-                        if firstError == nil { firstError = failure }
-                        continue
-                    }
-                    let item = chunk[index]
-                    recordRevert(item.setting, original: item.original,
-                                 current: &nextCurrent, on: &nextOn, pending: &nextPending)
-                    revertedIds.insert(item.setting.id)
-                }
+        guard !work.isEmpty else {
+            discardPending()
+            errorMessage = firstError
+            return ok
+        }
+        isApplying = true
+        defer { isApplying = false }
+        let disk = self.disk
+        let outcomes = await BatchExecutor.map(work) { item in
+            do {
+                try await Self.restore(item.original, for: item.setting, disk: disk)
+                return ""
+            } catch {
+                return error.localizedDescription
             }
-            currentValues = nextCurrent
-            isOn = nextOn
-            pendingValues = nextPending
         }
-        errorMessage = firstError
-        updateRelaunchPrompt(for: revertedIds)
+        var next = states
+        let workIds = Set(work.map(\.setting.id))
+        var message = firstError
+        var reverted: Set<String> = []
+        for (item, failure) in zip(work, outcomes) {
+            guard failure.isEmpty else {
+                ok = false
+                if message == nil {
+                    message = failure
+                }
+                continue
+            }
+            // Preserve an edit staged during the run, unless it now equals disk.
+            let restaged = next[item.index].staged != snapshot[item.index].staged
+                ? next[item.index].staged : nil
+            next[item.index].markReverted()
+            if let restaged, restaged != next[item.index].current {
+                next[item.index].staged = restaged
+            }
+            reverted.insert(item.setting.id)
+        }
+        // Non-work ids: drop edits present at the start, keep any staged meanwhile.
+        for index in next.indices where !workIds.contains(next[index].setting.id) {
+            if next[index].staged == snapshot[index].staged {
+                next[index].staged = nil
+            }
+        }
+        setStates(next)
+        errorMessage = message
+        updateRelaunchPrompt(for: reverted)
         return ok
     }
 
     func load() async {
-        guard settings.isEmpty else { return }
+        guard states.isEmpty else { return }
         isLoading = true
         defer { isLoading = false }
         do {
-            settings = try loadRegistry()
+            setStates(try Registry.load().map { LiveSetting(setting: $0) })
             await refresh()
         } catch {
             errorMessage = error.localizedDescription
@@ -354,95 +262,39 @@ final class SettingsViewModel: ObservableObject {
         errorMessage = nil
     }
 
+    /// Delegates reading to `SettingsReader` over the injected disk; results
+    /// publish once, at the end. The publish merges against the snapshot the reader
+    /// started from (mirroring `resetAll`): an edit staged, or an apply that
+    /// published, while the reader was in flight must survive, so reader updates
+    /// apply only to ids whose staged, applied, current and original state did
+    /// not change mid-run.
+    /// The list is disabled only while applying, and a programmatic refresh can
+    /// run during one, so this guard cannot rely on the UI.
     func refresh() async {
-        var newIsOn: [String: Bool] = [:]
-        var newCurrent: [String: String] = [:]
-        var failureCount = 0
-        var firstError: String?
-        let all = settings
-        let byId = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
-        // One `defaults export <domain>` spawn covers every entry in that domain.
-        // `kCFPreferencesAnyApplication` is a CFPreferences pseudo-domain with no domain
-        // of its own to read, so its entries stay on the per-key path.
-        let pseudoDomain = "kCFPreferencesAnyApplication"
-        let units: [(entries: [DefaultSetting], bulk: Bool)] =
-            Set(all.map(\.domain)).subtracting([pseudoDomain]).map { domain in
-                (entries: all.filter { $0.domain == domain }, bulk: true)
-            } + all.filter { $0.domain == pseudoDomain }.map { (entries: [$0], bulk: false) }
-        for offset in stride(from: 0, to: units.count, by: 8) {
-            let chunk = Array(units[offset..<min(offset + 8, units.count)])
-            await withTaskGroup(of: [(String, String?, String?)].self) { group in
-                for unit in chunk {
-                    group.addTask {
-                        if unit.bulk, let values = try? await DefaultsEngine.readDomain(unit.entries[0].domain) {
-                            return unit.entries.map { ($0.id, values[$0.key], nil) }
-                        }
-                        // A domain whose bulk output will not parse falls back to per-key
-                        // reads, so a parse failure never becomes a user-visible error.
-                        return await self.readPerKey(unit.entries)
-                    }
-                }
-                for await results in group {
-                    for (id, current, readError) in results {
-                        if let readError {
-                            failureCount += 1
-                            if firstError == nil { firstError = readError }
-                        }
-                        guard let setting = byId[id] else { continue }
-                        if let current {
-                            newIsOn[id] = self.matchesOn(current: current, onValue: setting.onValue)
-                            newCurrent[id] = current
-                            self.captureOriginal(setting, current: current)
-                        } else if readError == nil {
-                            let fallback = self.fallbackString(for: setting)
-                            newIsOn[id] = self.matchesOn(current: fallback, onValue: setting.onValue)
-                            newCurrent[id] = fallback
-                            self.captureOriginal(setting, current: nil)
-                        } else {
-                            // Transient read error: keep prior state, leave absent if never set.
-                            if let prior = self.isOn[id] { newIsOn[id] = prior }
-                            if let prior = self.currentValues[id] { newCurrent[id] = prior }
-                        }
-                    }
-                }
+        guard !states.isEmpty else { return }
+        let snapshot = states
+        let outcome = await SettingsReader.refresh(states: snapshot, disk: disk)
+        let snapshotById = Dictionary(
+            snapshot.map { ($0.setting.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let incomingById = Dictionary(
+            outcome.states.map { ($0.setting.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        var next = states
+        for index in next.indices {
+            let id = next[index].setting.id
+            guard let snap = snapshotById[id], let incoming = incomingById[id] else { continue }
+            if next[index].staged == snap.staged, next[index].applied == snap.applied,
+               next[index].current == snap.current, next[index].original == snap.original {
+                next[index] = incoming
             }
         }
-        isOn = newIsOn
-        currentValues = newCurrent
-        // Keep staged edits unless disk now matches them (then resolved).
-        pendingValues = pendingValues.filter { $0.value != newCurrent[$0.key] }
-        if let firstError {
-            errorMessage = "\(failureCount) of \(all.count) reads failed: \(firstError)"
+        setStates(next)
+        if let firstError = outcome.firstError {
+            errorMessage = "\(outcome.failureCount) of \(settings.count) reads failed: \(firstError)"
         }
-    }
-
-    /// One spawn per entry. Used for the pseudo-domain and as the bulk path's fallback.
-    private func readPerKey(_ entries: [DefaultSetting]) async -> [(String, String?, String?)] {
-        var results: [(String, String?, String?)] = []
-        for setting in entries {
-            do {
-                results.append((setting.id, try await DefaultsEngine.read(domain: setting.domain, key: setting.key), nil))
-            } catch {
-                results.append((setting.id, nil, error.localizedDescription))
-            }
-        }
-        return results
-    }
-
-    /// Canonical form for display, matching what `stage` puts in `pendingValues`.
-    func displayString(_ value: SettingValue) -> String {
-        canonicalString(value)
-    }
-
-    func value(for setting: DefaultSetting, stringValue: String) -> SettingValue? {
-        SettingValue.parse(stringValue, as: setting.type)
-    }
-
-    /// `defaults read` prints a boolean as 1/0 in some domains and as true/false in
-    /// others — `com.apple.finder CreateDesktop` prints `true`, `com.apple.dock
-    /// autohide` prints `1` — so both spellings parse, whichever path read the value.
-    func boolean(_ text: String) -> Bool? {
-        SettingValue.boolean(text)
     }
 
     /// Restores the value read at load, parsed through the declared type.
@@ -451,116 +303,67 @@ final class SettingsViewModel: ObservableObject {
     @discardableResult
     func revert(_ setting: DefaultSetting) async -> Bool {
         guard !isApplying else { return false }
-        isApplying = true
-        defer { isApplying = false }
-        guard capturedIds.contains(setting.id) else {
+        guard let index = stateIndex[setting.id], let original = states[index].original else {
             errorMessage = "No original value captured for \(setting.id); nothing was changed."
             return false
         }
-        let original = originalValues[setting.id]
+        let snapshotStaged = states[index].staged
+        isApplying = true
+        defer { isApplying = false }
         do {
-            try await Self.restore(original, for: setting)
-            var current = currentValues
-            var on = isOn
-            var pending = pendingValues
-            recordRevert(setting, original: original, current: &current, on: &on, pending: &pending)
-            currentValues = current
-            isOn = on
-            pendingValues = pending
-            errorMessage = nil
-            updateRelaunchPrompt(for: [setting.id])
-            return true
+            try await Self.restore(original, for: setting, disk: disk)
         } catch {
+            // Failure keeps staged untouched, including any edit staged mid-run.
             errorMessage = error.localizedDescription
             return false
         }
+        var next = states
+        // Mirror `resetAll`: clear staged only if it did not change during the write.
+        let restaged = next[index].staged != snapshotStaged ? next[index].staged : nil
+        next[index].markReverted()
+        if let restaged, restaged != next[index].current {
+            next[index].staged = restaged
+        }
+        setStates(next)
+        errorMessage = nil
+        updateRelaunchPrompt(for: [setting.id])
+        return true
     }
 
     /// The disk half of a revert: rewrite the captured value, or delete the key when it
     /// was absent at load. `nonisolated` so bulk batches spawn these off the main actor.
-    private nonisolated static func restore(_ original: SettingValue?, for setting: DefaultSetting) async throws {
-        if let original {
-            try await DefaultsEngine.write(original, for: setting)
-        } else {
-            try await DefaultsEngine.delete(domain: setting.domain, key: setting.key)
+    private nonisolated static func restore(
+        _ original: LiveSetting.Original,
+        for setting: DefaultSetting,
+        disk: any SettingsDisk
+    ) async throws {
+        switch original {
+        case .value(let value):
+            try await disk.write(value, for: setting)
+        case .absent:
+            try await disk.delete(domain: setting.domain, key: setting.key)
         }
     }
 
-    /// Restored-id bookkeeping, applied to the caller's batch dictionary so `@Published`
-    /// fires once per batch instead of once per id.
-    private func recordRevert(
-        _ setting: DefaultSetting,
-        original: SettingValue?,
-        current: inout [String: String],
-        on: inout [String: Bool],
-        pending: inout [String: String]
-    ) {
-        let value = original.map { canonicalString($0) } ?? fallbackString(for: setting)
-        current[setting.id] = value
-        on[setting.id] = matchesOn(current: value, onValue: setting.onValue)
-        capturedIds.remove(setting.id)
-        appliedIds.remove(setting.id)
-        originalValues.removeValue(forKey: setting.id)
-        pending.removeValue(forKey: setting.id)
+    private func setStates(_ newStates: [LiveSetting]) {
+        // One state per id, first occurrence wins entirely: `validate()` rejects
+        // duplicates in the shipped registry, but the `init(settings:)` seam must
+        // not trap on them, so subsequent duplicate rows are dropped.
+        var seen = Set<String>()
+        states = newStates.filter { seen.insert($0.setting.id).inserted }
+        stateIndex = Dictionary(
+            states.enumerated().map { ($0.element.setting.id, $0.offset) },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
-
-    /// Records the pre-session value from the initial read, once per id. A value that
-    /// does not parse as the declared type is left uncaptured, so `canRevert` stays false
-    /// instead of offering a lossy restore.
-    private func captureOriginal(_ setting: DefaultSetting, current: String?) {
-        guard !capturedIds.contains(setting.id) else { return }
-        if let current {
-            // Any text parses as a String, so a dictionary or array read back as a plist
-            // container must be rejected explicitly or revert would write it as a string.
-            guard !isPlistContainer(current),
-                  let parsed = value(for: setting, stringValue: current) else { return }
-            originalValues[setting.id] = parsed
-        } else {
-            originalValues.removeValue(forKey: setting.id)
-        }
-        capturedIds.insert(setting.id)
-    }
-
-    private func isPlistContainer(_ raw: String) -> Bool {
-        let trimmed = raw.trimmingCharacters(in: .whitespaces)
-        return trimmed.hasPrefix("{") || trimmed.hasPrefix("(")
-    }
-
-    /// Shown for a key with nothing on disk: the entry's `defaultValue`, else `offValue`.
-    private func fallbackString(for setting: DefaultSetting) -> String {
-        canonicalString(setting.defaultValue ?? setting.offValue)
-    }
-
-    /// Numeric-aware comparison: `defaults read` prints 0.0 as "0", and a boolean as
-    /// either "1" or "true" depending on the domain.
-    func matchesOn(current: String, onValue: SettingValue) -> Bool {
-        switch onValue {
-        case .boolean(let enabled):
-            boolean(current) == enabled
-        case .integer(let number):
-            Int(current) == number
-        case .float(let number):
-            Double(current) == number
-        case .string(let text):
-            current == text
-        }
-    }
-
-    /// Canonical form the app itself stages: booleans as 1/0, whole floats
-    /// without the fraction (0.0 becomes "0").
-    private func canonicalString(_ value: SettingValue) -> String {
-        value.canonicalText
-    }
-
 
     // MARK: - Relaunch
 
-    /// Prompt content for the ids just written: the apps their registry entries name,
-    /// and whether any of them needs a logout instead of a relaunch.
     private func updateRelaunchPrompt(for ids: Set<String>) {
         let touched = settings.filter { ids.contains($0.id) }
-        relaunchApps = Array(Set(touched.compactMap(\.appToRestart))).sorted()
-        relaunchNeedsLogout = touched.contains { $0.requiresRelaunch == true }
+        let prompt = AppRelaunch.prompt(for: touched)
+        relaunchApps = prompt.apps
+        relaunchNeedsLogout = prompt.needsLogout
     }
 
     func dismissRelaunchPrompt() {
@@ -568,20 +371,8 @@ final class SettingsViewModel: ObservableObject {
         relaunchNeedsLogout = false
     }
 
-    /// Names the apps and their side effects plainly; this text is the only warning
-    /// before a process is asked to quit.
     var relaunchMessage: String {
-        var parts: [String] = []
-        if !relaunchApps.isEmpty {
-            let names = relaunchApps.map { $0 == "SystemUIServer" ? "SystemUIServer (menu bar)" : $0 }
-            parts.append(
-                "\(names.joined(separator: ", ")) must relaunch to pick up the new values. Open windows close, and unsaved work in those apps can be lost."
-            )
-        }
-        if relaunchNeedsLogout {
-            parts.append("Some changes take effect only after a logout or restart.")
-        }
-        return parts.joined(separator: "\n\n")
+        AppRelaunch.message(apps: relaunchApps, needsLogout: relaunchNeedsLogout)
     }
 
     /// Runs only from the prompt button; a failure is reported, never retried.
@@ -597,137 +388,20 @@ final class SettingsViewModel: ObservableObject {
 
     // MARK: - Profiles
 
-    /// Keys this Mac may export: present on disk, applied this session, or staged.
-    private var exportableIds: Set<String> {
-        var ids = appliedIds.union(pendingValues.keys)
-        for id in capturedIds where originalValues[id] != nil {
-            ids.insert(id)
-        }
-        return ids
-    }
-
-    /// JSON data for the export panel. Exports what the window shows, not a re-read,
-    /// so staged edits travel too.
+    /// JSON data for the export panel, via `ProfileTransfer`.
     func profileData() throws -> Data {
-        let texts = Dictionary(uniqueKeysWithValues: settings.map { ($0.id, stagedString($0)) })
-        let profile = SettingsProfile.make(
-            settings: settings,
-            texts: texts,
-            include: exportableIds,
-            appVersion: Self.appVersion,
-            macOSVersion: Self.macOSVersion
-        )
-        guard !profile.values.isEmpty else { throw ProfileError.empty }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(profile)
+        try ProfileTransfer.exportData(states: states)
     }
 
-    /// Resolves the file against this registry and stages every usable value. Nothing
-    /// is written here; the normal Apply path does that, so revert still works.
+    /// Resolves the file against this registry via `ProfileTransfer` and applies the
+    /// staged states it returns. Nothing is written here; the normal Apply path does
+    /// that, so revert still works. Callers must load/refresh first: import compares
+    /// against `LiveSetting.current`, which holds the registry fallback until the
+    /// first refresh reads disk.
     func importProfile(_ data: Data) throws -> ProfileImportResult {
         guard !isApplying else { throw ProfileError.busy }
-        let profile: SettingsProfile
-        do {
-            profile = try JSONDecoder().decode(SettingsProfile.self, from: data)
-        } catch {
-            throw ProfileError.invalidFile
-        }
-        guard profile.format <= SettingsProfile.currentFormat else {
-            throw ProfileError.newerFormat(profile.format)
-        }
-        var plan = SettingsProfile.plan(profile, settings: settings)
-        if let note = SettingsProfile.versionNote(
-            profile: profile,
-            currentMacOSVersion: Self.macOSVersion
-        ) {
-            plan.warnings.insert(note, at: 0)
-        }
-        let byId = Dictionary(uniqueKeysWithValues: settings.map { ($0.id, $0) })
-        var staged = 0
-        var unchanged = 0
-        for (id, text) in plan.values.sorted(by: { $0.key < $1.key }) {
-            guard let setting = byId[id] else { continue }
-            stageOption(setting, stringValue: text)
-            if pendingValues[id] != nil {
-                staged += 1
-            } else {
-                unchanged += 1
-            }
-        }
-        return ProfileImportResult(
-            staged: staged,
-            unchanged: unchanged,
-            skipped: plan.skipped,
-            warnings: plan.warnings
-        )
-    }
-
-    private static var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
-    }
-
-    private static var macOSVersion: String {
-        let version = ProcessInfo.processInfo.operatingSystemVersion
-        return "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
-    }
-
-    func loadRegistry() throws -> [DefaultSetting] {
-        for bundle in Self.registryBundles() {
-            if let url = bundle.url(forResource: "tweaks", withExtension: "json") {
-                let data = try Data(contentsOf: url)
-                let decoded = try JSONDecoder().decode([DefaultSetting].self, from: data)
-                try Self.validate(decoded)
-                return decoded
-            }
-        }
-        throw RegistryError.missingFile
-    }
-
-    /// The app ships the registry in `Contents/Resources/SwiftDefaults_SwiftDefaults.bundle`.
-    /// `Bundle.module` fatalErrors when the toolchain looks for the bundle in the app root,
-    /// so read the shipped bundle first and keep `Bundle.module` for SwiftPM builds only.
-    private static func registryBundles() -> [Bundle] {
-        let main = Bundle.main
-        if let url = main.url(forResource: "SwiftDefaults_SwiftDefaults", withExtension: "bundle"),
-           let bundle = Bundle(url: url) {
-            return [bundle, main]
-        }
-        #if SWIFT_PACKAGE
-        return [Bundle.module, main]
-        #else
-        return [main]
-        #endif
-    }
-
-    static func validate(_ entries: [DefaultSetting]) throws {
-        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")
-        var ids = Set<String>()
-        var targets = Set<String>()
-        for entry in entries {
-            guard ids.insert(entry.id).inserted else {
-                throw RegistryError.duplicate("id \(entry.id)")
-            }
-            let target = "\(entry.domain)\u{0}\(entry.key)"
-            guard targets.insert(target).inserted else {
-                throw RegistryError.duplicate("domain+key \(entry.domain) \(entry.key)")
-            }
-            for field in [entry.domain, entry.key] {
-                guard !field.isEmpty,
-                      !field.hasPrefix("-"),
-                      field.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
-                      field.rangeOfCharacter(from: allowed.inverted) == nil
-                else {
-                    throw RegistryError.invalidEntry("\(entry.id): domain/key \(entry.domain) \(entry.key)")
-                }
-            }
-        }
-        // A category is either fully split into subcategories or fully flat, so the
-        // sidebar never shows one section at category level and another one deeper.
-        for (category, group) in Dictionary(grouping: entries, by: \.category) {
-            guard let unlabelled = group.first(where: { $0.subcategory == nil }) else { continue }
-            guard group.contains(where: { $0.subcategory != nil }) else { continue }
-            throw RegistryError.invalidEntry("\(category): \(unlabelled.id) has no subcategory, but others in the category do")
-        }
+        let transferred = try ProfileTransfer.importData(data, states: states)
+        setStates(transferred.states)
+        return transferred.result
     }
 }

@@ -39,7 +39,7 @@ Your Mac hides dozens of useful settings behind `defaults write` commands. Swift
 You do not need to know what a domain or plist key is. But if you want to check, the `id`, `domain` and `key` of every tweak live in [`SwiftDefaults/Resources/tweaks.json`](SwiftDefaults/Resources/tweaks.json), so any value can be verified with `defaults read <domain> <key>` first.
 
 > [!NOTE]
-> The latest release is 1.0.1. Download the DMG below, or install via Homebrew.
+> The latest release is 1.1.1. Download the DMG below, or install via Homebrew.
 
 ---
 
@@ -71,12 +71,12 @@ You do not need to know what a domain or plist key is. But if you want to check,
 
 - Rows declaring `appToRestart` show "Takes effect after X relaunches"
 - Rows needing a wider relaunch flag `requiresRelaunch`
-- The app never force-restarts anything for you
+- The app never force-restarts anything on its own; only an explicit Relaunch Now click sends `killall`
 
 ### Registry-driven
 
 - All tweaks live in one JSON file: `SwiftDefaults/Resources/tweaks.json`
-- Adding a tweak is a JSON edit, no Swift changes needed
+- Adding a tweak to an existing category is a JSON edit, no Swift changes needed; a new category also needs a `CategoryCatalog` entry
 - Option lists (`options`) document valid values for multi-choice settings
 
 ---
@@ -223,7 +223,7 @@ swift run
 
 ### Running the tests
 
-The suite lives in `Tests/SwiftDefaultsTests/` and covers the parsing and registry contracts — 27 tests. Run it with:
+The suite lives in `Tests/SwiftDefaultsTests/` (`ParsingTests`, `RegistryTests`, `ProfileTests`, `BatchExecutorTests`, `SettingsViewModelTests`) and covers the parsing, profile, registry, batching and view-model lifecycle contracts — 58 tests. Run it with:
 
 ```bash
 make test
@@ -248,7 +248,7 @@ jq '[.[].category] | unique' SwiftDefaults/Resources/tweaks.json
 
 ## Privacy
 
-SwiftDefaults runs entirely on your Mac. The registry, live reads, and revert history stay in memory or the local bundle. Nothing is uploaded, and file contents are never read.
+SwiftDefaults runs entirely on your Mac. The registry, live reads, and revert history stay in memory or the local bundle. Nothing is uploaded. Plain `defaults` writes never read file contents; only a file you explicitly choose in the profile import/export picker is read or written.
 
 ---
 
@@ -275,7 +275,7 @@ Found a wrong default value or a risky entry? See [Support](#support).
 - [x] Homebrew cask
 - [x] Test suite (`swift test`)
 - [ ] Dry-run preview (show command before executing)
-- [ ] Import/export profiles
+- [x] Import/export profiles
 
 ---
 
