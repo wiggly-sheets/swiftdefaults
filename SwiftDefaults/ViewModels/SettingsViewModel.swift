@@ -1,5 +1,7 @@
+import AppKit
 import Combine
 import Foundation
+import UniformTypeIdentifiers
 
 /// Owns the loaded registry and the window's published state, and sequences stage /
 /// apply / reset / revert / discard. Everything else is delegated: registry checks in
@@ -21,6 +23,11 @@ final class SettingsViewModel: ObservableObject {
     /// write, never at load, so the prompt appears after the user asked for a change.
     @Published private(set) var relaunchApps: [String] = []
     @Published private(set) var relaunchNeedsLogout = false
+    /// Reset confirmation presentation, shared by the toolbar button and the menu
+    /// command so both honor the same `confirmReset` preference.
+    @Published var isConfirmingReset = false
+    /// Outcome of a profile export/import panel, shown by SettingsView.
+    @Published var profileMessage: String?
 
     private var stateIndex: [String: Int] = [:]
 
@@ -72,6 +79,21 @@ final class SettingsViewModel: ObservableObject {
 
     var isResetDisabled: Bool { !hasPending && !canRevertAll }
 
+    func hasStaged(_ setting: DefaultSetting) -> Bool {
+        state(setting)?.staged != nil
+    }
+
+    /// Asks through `requestReset()`/`resetAll()` semantics: confirms only when the
+    /// user left "Ask before Reset" on (unset counts as on, matching @AppStorage).
+    func requestReset() {
+        let confirm = UserDefaults.standard.object(forKey: "confirmReset") as? Bool ?? true
+        if confirm {
+            isConfirmingReset = true
+        } else {
+            Task { await resetAll() }
+        }
+    }
+
     // MARK: - Staging (memory only; nothing reaches disk before applyPending)
 
     /// Stage a boolean edit locally; no disk write until applyPending.
@@ -102,6 +124,14 @@ final class SettingsViewModel: ObservableObject {
     private func stage(_ setting: DefaultSetting, value: SettingValue) {
         guard let index = stateIndex[setting.id] else { return }
         states[index].staged = value == states[index].current ? nil : value
+    }
+
+    /// Drops one setting's staged edit; disk value shows again.
+    func discardPending(_ setting: DefaultSetting) {
+        guard let index = stateIndex[setting.id] else { return }
+        var next = states
+        next[index].staged = nil
+        setStates(next)
     }
 
     func discardPending() {
@@ -403,5 +433,48 @@ final class SettingsViewModel: ObservableObject {
         let transferred = try ProfileTransfer.importData(data, states: states)
         setStates(transferred.states)
         return transferred.result
+    }
+
+    func clearProfileMessage() {
+        profileMessage = nil
+    }
+
+    // MARK: - Profile panels (used by Settings and the File menu)
+
+    func exportProfile() {
+        let data: Data
+        do {
+            data = try profileData()
+        } catch {
+            profileMessage = error.localizedDescription
+            return
+        }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "SwiftDefaults Profile.json"
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                try data.write(to: url)
+            } catch {
+                self.profileMessage = error.localizedDescription
+            }
+        }
+    }
+
+    func importProfile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                let data = try Data(contentsOf: url)
+                self.profileMessage = try self.importProfile(data).summary
+            } catch {
+                self.profileMessage = error.localizedDescription
+            }
+        }
     }
 }
