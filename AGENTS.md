@@ -33,7 +33,7 @@
 
 ## SPM layout
 
-- Swift Package Manager is canonical. `SwiftDefaults.xcodeproj` exists but is not authoritative.
+- Swift Package Manager is canonical. No Xcode project exists; open `Package.swift` in Xcode if needed.
 - Two targets: executable `SwiftDefaults` (path `SwiftDefaults/`) and test target `SwiftDefaultsTests` (path `Tests/SwiftDefaultsTests/`).
 - Resources: `tweaks.json` is processed via `.process("Resources")`. The `.app` does not ship SwiftPM's generated bundle: the `Makefile` builds `SwiftDefaults_SwiftDefaults.bundle` by hand in the classic macOS layout (`Contents/Info.plist`, `Contents/Resources/tweaks.json`, `Contents/Resources/AppIcon.icns`) and places it in `Contents/Resources`. The app reads that copy and keeps `Bundle.module` only as a fallback, because `Bundle.module` fatalErrors when it finds neither. The bundle holds nothing in the app root: `codesign` seals only what lives in `Contents/`, so a file in the app root makes the signing fail with "unsealed contents present in the bundle root". `make app` assembles `SwiftDefaults-arm64.app` and `SwiftDefaults-x86_64.app` and signs each bundle ad-hoc (`codesign --force --sign - --options runtime`).
 - Platforms: macOS 15+, Swift tools 6.0.
@@ -107,7 +107,7 @@ Tests live in `Tests/SwiftDefaultsTests/` (58 tests): `ParsingTests` covers bool
 
 ## Do not do
 
-- Do not treat `SwiftDefaults.xcodeproj` as canonical; SPM + Makefile are the build path.
+- Do not re-add an Xcode project; SPM + Makefile are the only build path.
 - Do not add dependencies (no new packages, pods, or npm tooling).
 - Do not add shell-outs beyond `/usr/bin/defaults` (and `killall`-style restarts only if explicitly requested).
 - Do not force-restart apps or add auto-apply on launch.
