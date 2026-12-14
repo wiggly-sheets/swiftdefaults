@@ -26,3 +26,4 @@ nu
 
 # Stray readme copy (keep README.md)
 swiftdefaults.md
+*.xcodeproj/
