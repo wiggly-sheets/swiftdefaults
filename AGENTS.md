@@ -21,7 +21,7 @@
 - `SwiftDefaults/Resources/tweaks.json` — the tweak registry (93 entries, 21 categories, 16 subcategories across 7 fully split categories)
 - `SwiftDefaults/Info.plist` — bundle metadata (`LSMinimumSystemVersion` 15.0)
 - `Package.swift` — SPM executable target `SwiftDefaults` plus test target `SwiftDefaultsTests`, macOS 15, resources via `.process("Resources")`
-- `Makefile` — `help build test verify run install app app-arm app-intel app-bundle-debug run-bundle-debug dmg dmg-arm dmg-intel release-artifacts release-notes release clean`; assembles the per-architecture `.app` bundles and the `SwiftDefaults_SwiftDefaults.bundle` resource bundle by hand, signs each bundle ad-hoc, installs the bundle for this Mac to `~/Applications`, builds and verifies both disk images and `release/checksums.txt`
+- `Makefile` — `help build test verify run install app app-arm app-intel app-bundle-debug run-bundle-debug dmg dmg-arm dmg-intel release-artifacts release-notes release clean`; assembles the per-architecture `.app` bundles and the `SwiftDefaults_SwiftDefaults.bundle` resource bundle by hand, signs each bundle ad-hoc, installs the bundle for this Mac to `/Applications`, builds and verifies both disk images and `release/checksums.txt`
 - `scripts/changelog.sh` — the shared changelog shape: `check`, `bump X.Y.Z`, `notes X.Y.Z`
 - `scripts/release.sh` — the release driver: bump the changelog, test, build, verify, commit the bump, tag
 - `Tests/SwiftDefaultsTests/` — `ParsingTests`, `RegistryTests`, `ProfileTests`, `BatchExecutorTests`, `SettingsViewModelTests`, `TestSupport` (58 tests)

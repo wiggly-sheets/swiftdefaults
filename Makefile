@@ -22,7 +22,7 @@ APP_BUNDLE_DEBUG := $(APP_NAME)-Debug.app
 
 # $(1) the target suffix (arm) gives the SwiftPM architecture (arm64).
 arch_of = $(word 2,$(subst :, ,$(filter $1:%,$(ARCHES))))
-INSTALL_DIR ?= $(HOME)/Applications
+INSTALL_DIR ?= /Applications
 INSTALL_APP := $(INSTALL_DIR)/$(APP_NAME).app
 ICON := $(SRC_DIR)/Resources/AppIcon.icns
 ENTITLEMENTS := $(SRC_DIR)/$(APP_NAME).entitlements
@@ -172,7 +172,7 @@ verify:
 run: install
 	open "$(INSTALL_APP)"
 
-## install — copy the bundle for this Mac into ~/Applications
+## install — copy the bundle for this Mac into /Applications
 
 install: app
 	@arch="$$(uname -m)"; \
