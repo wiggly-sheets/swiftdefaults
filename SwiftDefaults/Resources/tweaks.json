@@ -1366,10 +1366,11 @@
   {
     "id": "dock-dim-hidden",
     "minMacOS": "15",
+    "maxMacOS": "26",
     "category": "Dock",
     "subcategory": "Behaviour",
     "title": "Dim Hidden Apps",
-    "description": "Dims Dock icons for apps whose windows are hidden.",
+    "description": "Dims Dock icons for apps whose windows are hidden. Apple removed this in macOS 27.",
     "domain": "com.apple.dock",
     "key": "showhidden",
     "type": "boolean",

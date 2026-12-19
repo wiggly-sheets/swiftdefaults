@@ -250,7 +250,8 @@ final class RegistryTests: XCTestCase {
         XCTAssertEqual(byId["finder-column-autosize"]?.minMacOS, "26")
         XCTAssertEqual(byId["misc-apple-intelligence"]?.minMacOS, "15.3")
         XCTAssertNil(byId["dock-autohide"]?.minMacOS)
-        XCTAssertNil(byId.values.first(where: { $0.maxMacOS != nil }))
+        XCTAssertEqual(byId["dock-dim-hidden"]?.maxMacOS, "26")
+        XCTAssertEqual(byId.values.filter { $0.maxMacOS != nil }.count, 1)
     }
 
     /// The hidden hardware accent pair from Accents writes both NSGlobalDomain keys:
