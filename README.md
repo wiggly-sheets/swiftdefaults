@@ -47,7 +47,7 @@ You do not need to know what a domain or plist key is. But if you want to check,
 
 ### Categorized tweaks
 
-132 tweaks across 21 categories (Dock, Finder, Screenshots, Window Manager, Keyboard, and more):
+137 tweaks across 21 categories (Dock, Finder, Screenshots, Window Manager, Keyboard, and more):
 
 - Human-readable title plus plain-English description per tweak
 - Sidebar groups tweaks into System, Input and Apps, and shows a count on subcategory rows only
