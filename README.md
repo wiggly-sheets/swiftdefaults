@@ -85,7 +85,7 @@ You do not need to know what a domain or plist key is. But if you want to check,
 - All tweaks live in one JSON file: `SwiftDefaults/Resources/tweaks.json`
 - Adding a tweak to an existing category is a JSON edit, no Swift changes needed; a new category also needs a `CategoryCatalog` entry
 - Option lists (`options`) document valid values for multi-choice settings; `allowsCustomValue` turns an entry into an editable field with a Presets menu when the key accepts arbitrary values
-- Hovering a row shows the equivalent `defaults write` command for the current value
+- Hovering a row shows the equivalent `defaults write` command for the current value; click the copy icon on the row (or right-click → Copy Terminal Command) to copy it to the clipboard
 
 ---
 

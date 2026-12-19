@@ -6,6 +6,8 @@ struct SettingRowView: View {
     @AppStorage("showDescriptions") private var showDescriptions = true
     @State private var draft: String?
     @FocusState private var textFocused: Bool
+    @State private var didCopyCommand = false
+    @State private var copyReset: Task<Void, Never>?
 
     var body: some View {
         HStack {
@@ -60,12 +62,20 @@ struct SettingRowView: View {
                 .help("Restore the value from before the first change")
                 .accessibilityLabel("Revert \(setting.title)")
             }
+            copyCommandButton
             settingControl
                 .disabled(!viewModel.isAvailable(setting))
                 .help(Text(cliCommand))
         }
         .padding(.vertical, 4)
+        .onDisappear {
+            copyReset?.cancel()
+        }
         .contextMenu {
+            Button("Copy Terminal Command", systemImage: "doc.on.doc") {
+                copyCLICommand()
+            }
+            .disabled(cliCommand.isEmpty)
             if viewModel.canRevert(setting) {
                 Button("Revert to Original") {
                     Task { @MainActor in
@@ -247,6 +257,47 @@ struct SettingRowView: View {
 
     private var currentString: String {
         viewModel.stagedString(setting)
+    }
+
+    /// Copy the current value's `defaults write` command to the clipboard. Native
+    /// tooltips cannot receive clicks, so this button shows the command and copies it.
+    private var copyCommandButton: some View {
+        Button {
+            copyCLICommand()
+        } label: {
+            Label(
+                didCopyCommand ? "Copied" : "Copy Terminal Command",
+                systemImage: didCopyCommand ? "checkmark" : "doc.on.doc"
+            )
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .controlSize(.small)
+        .disabled(cliCommand.isEmpty)
+        .help(copiedCommandHelp)
+        .accessibilityLabel(
+            didCopyCommand ? "Copied terminal command for \(setting.title)"
+                : "Copy terminal command for \(setting.title)"
+        )
+    }
+
+    private var copiedCommandHelp: String {
+        didCopyCommand ? "Copied to clipboard" : "Copy terminal command: \(cliCommand)"
+    }
+
+    private func copyCLICommand() {
+        let command = cliCommand
+        guard !command.isEmpty else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        guard pasteboard.setString(command, forType: .string) else { return }
+        didCopyCommand = true
+        copyReset?.cancel()
+        copyReset = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            didCopyCommand = false
+        }
     }
 
     /// Equivalent CLI write for the current (staged or disk) value, shown as the row's

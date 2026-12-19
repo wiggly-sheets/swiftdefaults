@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Settings whose key accepts values outside the preset list (`allowsCustomValue` in the registry) show an editable field with a Presets menu. Hovering a row shows the equivalent `defaults write` command for its current value.
+- Settings whose key accepts values outside the preset list (`allowsCustomValue` in the registry) show an editable field with a Presets menu. Hovering a row shows the equivalent `defaults write` command for its current value; click the row's copy icon or choose `Copy Terminal Command` from its context menu to copy it.
 - Registry entries carry optional `minMacOS` / `maxMacOS` bounds (`major` or `major.minor`), seeded for 107 of the 129 entries. Settings outside their supported range stay visible but disabled with a reason badge such as `Requires macOS 26+`; entries without a verified range stay usable with an `Unverified` badge and tooltip. Profile import skips unsupported entries on the receiving Mac and reports them under `Not imported (N)`.
 - Added 36 tweaks to the registry: Dock launch, running-indicator and minimize controls; Finder new-window location and Trash warning; keyboard repeat rate/delay and smart text substitutions; menu bar 24-hour/analog clocks and icon spacing; trackpad Force Click and tracking speed; Stage Manager and tiling controls; appearance accent color, scroll bars and menu icons; mouse natural scrolling and scrollbar jump; network/USB `.DS_Store` suppression; and more.
 
