@@ -1364,6 +1364,21 @@
     "appToRestart": "Dock"
   },
   {
+    "id": "dock-dim-hidden",
+    "minMacOS": "15",
+    "category": "Dock",
+    "subcategory": "Behaviour",
+    "title": "Dim Hidden Apps",
+    "description": "Dims Dock icons for apps whose windows are hidden.",
+    "domain": "com.apple.dock",
+    "key": "showhidden",
+    "type": "boolean",
+    "onValue": true,
+    "offValue": false,
+    "defaultValue": false,
+    "appToRestart": "Dock"
+  },
+  {
     "id": "finder-warn-empty-trash",
     "minMacOS": "15",
     "category": "Finder",

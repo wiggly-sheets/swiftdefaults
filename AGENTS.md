@@ -18,7 +18,7 @@
 - `SwiftDefaults/Services/AppRelaunch.swift` — `killall` wrapper behind the relaunch prompt
 - `SwiftDefaults/ViewModels/SettingsViewModel.swift` — orchestration and `@Published` UI state
 - `SwiftDefaults/Views/` — `ContentView` (split view), `SidebarView`, `SettingRowView`
-- `SwiftDefaults/Resources/tweaks.json` — the tweak registry (131 entries, 21 categories, 16 subcategories across 7 fully split categories)
+- `SwiftDefaults/Resources/tweaks.json` — the tweak registry (132 entries, 21 categories, 16 subcategories across 7 fully split categories)
 - `SwiftDefaults/Info.plist` — bundle metadata (`LSMinimumSystemVersion` 15.0)
 - `Package.swift` — SPM executable target `SwiftDefaults` plus test target `SwiftDefaultsTests`, macOS 15, resources via `.process("Resources")`
 - `Makefile` — `help build test verify run install app app-arm app-intel app-bundle-debug run-bundle-debug dmg dmg-arm dmg-intel release-artifacts release-notes release clean`; assembles the per-architecture `.app` bundles and the `SwiftDefaults_SwiftDefaults.bundle` resource bundle by hand, signs each bundle ad-hoc, installs the bundle for this Mac to `/Applications`, builds and verifies both disk images and `release/checksums.txt`
