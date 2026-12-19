@@ -59,7 +59,7 @@ You do not need to know what a domain or plist key is. But if you want to check,
 - Apply writes all pending edits via `/usr/bin/defaults`, keeping failures staged
 - Reset discards pending edits and reverts every setting this session applied
 - Live state: each launch reads current values with one `defaults export <domain> -` per domain, falling back to `defaults read` per key when a domain will not parse
-- Status dot shows whether the "on" value is active
+- Pending edits show a Pending badge on the row until applied or discarded
 
 ### Revert safety
 
@@ -231,7 +231,7 @@ swift run
 
 ### Running the tests
 
-The suite lives in `Tests/SwiftDefaultsTests/` (`ParsingTests`, `RegistryTests`, `ProfileTests`, `BatchExecutorTests`, `SettingsViewModelTests`) and covers the parsing, profile, registry, version-gating, batching and view-model lifecycle contracts — 73 tests. Run it with:
+The suite lives in `Tests/SwiftDefaultsTests/` (`ParsingTests`, `RegistryTests`, `ProfileTests`, `BatchExecutorTests`, `SettingsViewModelTests`) and covers the parsing, profile, registry, version-gating, batching and view-model lifecycle contracts — 74 tests. Run it with:
 
 ```bash
 make test

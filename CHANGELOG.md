@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Removed the vestigial `SwiftDefaults.xcodeproj`. Swift Package Manager and the Makefile are the only build path; open `Package.swift` in Xcode if needed.
+- Removed the row status dot in favor of `Pending` and availability badges beside each setting's title.
+- Dock autohide animation and delay entries are back to float seconds (the earlier millisecond rewrite was incorrect); both accept arbitrary values.
 
 ## [1.1.1] - 2026-11-23
 

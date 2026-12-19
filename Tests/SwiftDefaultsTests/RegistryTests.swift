@@ -52,6 +52,19 @@ final class RegistryTests: XCTestCase {
         }
     }
 
+    /// Both Dock autohide durations are float seconds on every supported macOS.
+    func testDockAutohideDurationsUseSeconds() throws {
+        let byId = Dictionary(uniqueKeysWithValues: try Registry.load().map { ($0.id, $0) })
+        let animation = try XCTUnwrap(byId["dock-autohide-animation"])
+        XCTAssertEqual(animation.type, .float)
+        XCTAssertEqual(animation.options, [.float(0.5), .float(2.0), .float(0.0)])
+        XCTAssertEqual(animation.defaultValue, .float(0.5))
+        let delay = try XCTUnwrap(byId["dock-autohide-delay"])
+        XCTAssertEqual(delay.type, .float)
+        XCTAssertEqual(delay.options, [.float(0.2), .float(0.0)])
+        XCTAssertEqual(delay.defaultValue, .float(0.2))
+    }
+
     // MARK: - Rejected registries
 
     func testValidateRejectsDuplicateID() throws {
