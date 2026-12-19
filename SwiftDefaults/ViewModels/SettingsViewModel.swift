@@ -43,10 +43,25 @@ final class SettingsViewModel: ObservableObject {
 
     var settings: [DefaultSetting] { states.map(\.setting) }
 
-    var groupedCategories: [SidebarGroup] { SidebarModel.groups(for: settings) }
+    /// Registry entries after the user's show/hide filters for unsupported and
+    /// unverified settings. Defaults to showing both so nothing disappears by surprise.
+    var visibleSettings: [DefaultSetting] {
+        settings.filter { setting in
+            switch setting.availability(on: osVersion) {
+            case .supported:
+                return true
+            case .unsupported:
+                return UserDefaults.standard.object(forKey: "showUnsupported") as? Bool ?? true
+            case .unverified:
+                return UserDefaults.standard.object(forKey: "showUnverified") as? Bool ?? true
+            }
+        }
+    }
+
+    var groupedCategories: [SidebarGroup] { SidebarModel.groups(for: visibleSettings) }
 
     var filteredSettings: [DefaultSetting] {
-        SidebarModel.filteredSettings(settings, selection: selection, searchText: searchText)
+        SidebarModel.filteredSettings(visibleSettings, selection: selection, searchText: searchText)
     }
 
     var selectedTitle: String {

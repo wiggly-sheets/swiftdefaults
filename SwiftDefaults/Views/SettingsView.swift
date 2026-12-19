@@ -6,6 +6,8 @@ struct SettingsView: View {
     @EnvironmentObject private var viewModel: SettingsViewModel
     @AppStorage("showDescriptions") private var showDescriptions = true
     @AppStorage("confirmReset") private var confirmReset = true
+    @AppStorage("showUnsupported") private var showUnsupported = true
+    @AppStorage("showUnverified") private var showUnverified = true
 
     var body: some View {
         TabView {
@@ -29,6 +31,8 @@ struct SettingsView: View {
             Form {
                 Section("Display") {
                     Toggle("Show setting descriptions", isOn: $showDescriptions)
+                    Toggle("Show settings not supported on this Mac", isOn: $showUnsupported)
+                    Toggle("Show unverified settings", isOn: $showUnverified)
                 }
                 Section("Safety") {
                     Toggle("Ask before Reset reverts applied tweaks", isOn: $confirmReset)

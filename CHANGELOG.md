@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Dim Hidden Apps: dims Dock icons for apps whose windows are hidden (`com.apple.dock` `showhidden`). No longer works on macOS 27; Apple removed it.
+- Settings toggles to hide settings not supported on this Mac and to hide unverified settings.
 - Disable App Icon Bouncing (`no-bouncing`), Group Windows by App in Mission Control (`expose-group-by-app`), Switch to Space with Open Windows (`workspaces-auto-swoosh`), Delay Dock Autohide in Fullscreen (`autohide-fullscreen-delayed`), and Mission Control Animation Duration (`expose-animation-duration`). (Rearrange Spaces Automatically already exists as `mission-control-mru-spaces`.)
 
 
