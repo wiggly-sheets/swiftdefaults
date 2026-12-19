@@ -244,6 +244,19 @@ final class ParsingTests: XCTestCase {
         XCTAssertNil(viewModel.errorMessage)
     }
 
+    /// Free-form entries accept a typed value outside their preset options.
+    @MainActor
+    func testCustomValueOutsideOptionsStages() throws {
+        let setting = try makeSetting(entryJSON(
+            id: "size", type: "integer", on: "36", off: "64",
+            extra: ", \"options\": [16, 24, 36, 64], \"allowsCustomValue\": true"
+        ))
+        let viewModel = SettingsViewModel(settings: [setting])
+        viewModel.stageOption(setting, stringValue: "50")
+        XCTAssertEqual(viewModel.state(setting)?.staged, .integer(50))
+        XCTAssertNil(viewModel.errorMessage)
+    }
+
     /// Unparseable input must not be staged at all.
     @MainActor
     func testUnparseableStagingIsRejected() throws {
@@ -304,6 +317,39 @@ final class ParsingTests: XCTestCase {
         XCTAssertEqual(DefaultsEngine.rendered(10.0), "10")
         XCTAssertEqual(DefaultsEngine.rendered(1.5), "1.5")
         XCTAssertEqual(DefaultsEngine.rendered(10), "10")
+    }
+
+    // MARK: - CLI commands
+
+    /// Tooltip command mirrors the engine's flags, keeps edge spaces in strings,
+    /// shell-quotes apostrophes, and rejects a value of the wrong type.
+    func testCLIWriteCommandMatchesEngineFormat() throws {
+        let bool = try makeSetting(entryJSON(id: "bool", extra: ", \"allowsCustomValue\": true"))
+        XCTAssertEqual(
+            bool.cliWriteCommand(for: .boolean(true)),
+            "defaults write com.apple.dock autohide -bool true"
+        )
+        XCTAssertNil(bool.cliWriteCommand(for: .integer(1)))
+
+        let int = try makeSetting(entryJSON(id: "int", type: "integer", on: "36", off: "64"))
+        XCTAssertEqual(
+            int.cliWriteCommand(for: .integer(36)),
+            "defaults write com.apple.dock autohide -int 36"
+        )
+        let float = try makeSetting(entryJSON(id: "float", type: "float", on: "0.5", off: "1.0"))
+        XCTAssertEqual(
+            float.cliWriteCommand(for: .float(0.5)),
+            "defaults write com.apple.dock autohide -float 0.5"
+        )
+        let string = try makeSetting(entryJSON(id: "str", type: "string", on: "\" \"", off: "\"\""))
+        XCTAssertEqual(
+            string.cliWriteCommand(for: .string(" EEE d MMM HH:mm:ss ")),
+            "defaults write com.apple.dock autohide -string ' EEE d MMM HH:mm:ss '"
+        )
+        XCTAssertEqual(
+            string.cliWriteCommand(for: .string("it's ~/x")),
+            "defaults write com.apple.dock autohide -string 'it'\\''s ~/x'"
+        )
     }
 
     // MARK: - Numeric clamp

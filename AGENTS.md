@@ -24,7 +24,7 @@
 - `Makefile` — `help build test verify run install app app-arm app-intel app-bundle-debug run-bundle-debug dmg dmg-arm dmg-intel release-artifacts release-notes release clean`; assembles the per-architecture `.app` bundles and the `SwiftDefaults_SwiftDefaults.bundle` resource bundle by hand, signs each bundle ad-hoc, installs the bundle for this Mac to `/Applications`, builds and verifies both disk images and `release/checksums.txt`
 - `scripts/changelog.sh` — the shared changelog shape: `check`, `bump X.Y.Z`, `notes X.Y.Z`
 - `scripts/release.sh` — the release driver: bump the changelog, test, build, verify, commit the bump, tag
-- `Tests/SwiftDefaultsTests/` — `ParsingTests`, `RegistryTests`, `ProfileTests`, `BatchExecutorTests`, `SettingsViewModelTests`, `TestSupport` (58 tests)
+- `Tests/SwiftDefaultsTests/` — `ParsingTests`, `RegistryTests`, `ProfileTests`, `BatchExecutorTests`, `SettingsViewModelTests`, `TestSupport` (64 tests)
 - `.github/workflows/ci.yml` — `make build`, `make test`, `make app-arm`, `make app-intel`, `make verify` on push to main and on pull requests
 - `.github/workflows/swiftdefaults-release.yml` — tag `v*` only: tests, `make release-artifacts`, `make verify`, `scripts/changelog.sh notes`, publish
 - `docs/ARCHITECTURE.md` — MVVM flow and restart handling
@@ -55,6 +55,7 @@ Each entry is a `DefaultSetting`:
 | `onValue` / `offValue` | yes | Values written on toggle on/off (JSON bool, number, or string) |
 | `defaultValue` | no | Shown for a key with nothing on disk; falls back to `offValue` |
 | `options` | no | Documents valid values for multi-choice settings |
+| `allowsCustomValue` | no | `true` renders an editable field plus a Presets menu for entries whose key accepts arbitrary values |
 | `appToRestart` | no | App name shown as "Takes effect after X relaunches" |
 | `requiresRelaunch` | no | True when a relaunch/logout is needed beyond one app |
 
@@ -97,7 +98,7 @@ jq length SwiftDefaults/Resources/tweaks.json
 
 Build through `make`, not a bare `swift build`. SwiftPM records the deployment target in the Mach-O's `LC_BUILD_VERSION` SDK field, and macOS uses that field to decide whether an app gets the Liquid Glass design. The Makefile restates the installed SDK version at link time; `vtool -show-build SwiftDefaults-arm64.app/Contents/MacOS/SwiftDefaults` must report `minos 15.0` and the current SDK (27.2 here).
 
-Tests live in `Tests/SwiftDefaultsTests/` (58 tests): `ParsingTests` covers boolean and numeric parsing, absence detection, staging, revert bookkeeping and container rendering; `RegistryTests` covers the shipped registry, `validate()`, the category catalog and sidebar grouping; `ProfileTests` covers import planning and import counting; `BatchExecutorTests` covers batch ordering and chunk boundaries; `SettingsViewModelTests` covers VM apply/revert/reset lifecycles and failed-restore staging preservation against an in-memory fake `SettingsDisk`. Run them with `make test`.
+Tests live in `Tests/SwiftDefaultsTests/` (64 tests): `ParsingTests` covers boolean and numeric parsing, absence detection, staging, revert bookkeeping and container rendering; `RegistryTests` covers the shipped registry, `validate()`, the category catalog and sidebar grouping; `ProfileTests` covers import planning and import counting; `BatchExecutorTests` covers batch ordering and chunk boundaries; `SettingsViewModelTests` covers VM apply/revert/reset lifecycles and failed-restore staging preservation against an in-memory fake `SettingsDisk`. Run them with `make test`.
 
 ## Git conventions
 

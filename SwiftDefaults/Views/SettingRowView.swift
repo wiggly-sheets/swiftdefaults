@@ -37,6 +37,7 @@ struct SettingRowView: View {
                     }
                 }
             }
+            .help(Text(cliCommand))
             Spacer()
             if viewModel.canRevert(setting) {
                 Button("Revert") {
@@ -51,6 +52,7 @@ struct SettingRowView: View {
                 .accessibilityLabel("Revert \(setting.title)")
             }
             settingControl
+                .help(Text(cliCommand))
         }
         .padding(.vertical, 4)
         .contextMenu {
@@ -87,6 +89,8 @@ struct SettingRowView: View {
             .labelsHidden()
             .toggleStyle(.switch)
             .accessibilityLabel(setting.title)
+        } else if setting.allowsCustomValue == true {
+            customValueControl(options: setting.options ?? [])
         } else if let options = setting.options {
             let tags = options.map(\.canonicalText)
             HStack(spacing: 8) {
@@ -105,23 +109,8 @@ struct SettingRowView: View {
                 }
             }
         } else if setting.type == .string {
-            TextField("", text: Binding(
-                get: { draft ?? currentString },
-                set: { draft = $0 }
-            ))
-            .labelsHidden()
-            .frame(maxWidth: 200)
-            .accessibilityLabel(setting.title)
-            .focused($textFocused)
-            .onSubmit { commitText() }
-            .onChange(of: textFocused) { _, focused in
-                if !focused, draft != nil {
-                    commitText()
-                }
-            }
-            .onChange(of: currentString) { _, _ in
-                draft = nil
-            }
+            textEntry
+                .frame(maxWidth: 200)
         } else {
             Stepper(
                 value: Binding(
@@ -136,6 +125,47 @@ struct SettingRowView: View {
                     .frame(minWidth: 44, alignment: .trailing)
             }
             .accessibilityLabel(setting.title)
+        }
+    }
+
+    /// Editable value paired with the preset list when the entry declares one.
+    private func customValueControl(options: [SettingValue]) -> some View {
+        let tags = options.map(\.canonicalText)
+        return HStack(spacing: 8) {
+            textEntry
+                .frame(maxWidth: setting.type == .string ? 200 : 90)
+            if !tags.isEmpty {
+                Menu("Presets") {
+                    ForEach(tags, id: \.self) { option in
+                        Button(control.displayLabel(forCanonical: option)) {
+                            draft = nil
+                            viewModel.stageOption(setting, stringValue: option)
+                        }
+                    }
+                }
+                .fixedSize()
+                .accessibilityLabel("Preset values for \(setting.title)")
+                .help("Choose a preset value")
+            }
+        }
+    }
+
+    private var textEntry: some View {
+        TextField("", text: Binding(
+            get: { draft ?? currentString },
+            set: { draft = $0 }
+        ))
+        .labelsHidden()
+        .accessibilityLabel(setting.title)
+        .focused($textFocused)
+        .onSubmit { commitText() }
+        .onChange(of: textFocused) { _, focused in
+            if !focused, draft != nil {
+                commitText()
+            }
+        }
+        .onChange(of: currentString) { _, _ in
+            draft = nil
         }
     }
 
@@ -207,5 +237,12 @@ struct SettingRowView: View {
 
     private var currentString: String {
         viewModel.stagedString(setting)
+    }
+
+    /// Equivalent CLI write for the current (staged or disk) value, shown as the row's
+    /// tooltip so scripts can reproduce the setting without opening the app.
+    private var cliCommand: String {
+        guard let value = SettingValue.parse(currentString, as: setting.type) else { return "" }
+        return setting.cliWriteCommand(for: value) ?? ""
     }
 }

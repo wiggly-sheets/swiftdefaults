@@ -27,6 +27,7 @@
     "offValue": 64,
     "defaultValue": 64,
     "options": [16, 24, 36, 48, 64, 80, 96, 128],
+    "allowsCustomValue": true,
     "appToRestart": "Dock"
   },
   {
@@ -56,6 +57,7 @@
     "offValue": 1000,
     "defaultValue": 1000,
     "options": [1000, 2000, 0],
+    "allowsCustomValue": true,
     "appToRestart": "Dock"
   },
   {
@@ -71,6 +73,7 @@
     "offValue": 100.0,
     "defaultValue": 100.0,
     "options": [100.0, 0.0],
+    "allowsCustomValue": true,
     "appToRestart": "Dock"
   },
   {
@@ -407,6 +410,7 @@
     "offValue": 0.5,
     "defaultValue": 0.5,
     "options": [0.5, 0.0, 1.0],
+    "allowsCustomValue": true,
     "appToRestart": "Finder"
   },
   {
@@ -574,6 +578,7 @@
     "onValue": " EEE d MMM HH:mm:ss ",
     "offValue": " EEE HH:mm:ss ",
     "options": [" EEE d MMM HH:mm:ss ", " EEE h:mm:ss ", " EEE HH:mm:ss "],
+    "allowsCustomValue": true,
     "appToRestart": "SystemUIServer"
   },
   {
@@ -611,7 +616,8 @@
     "onValue": 2.0,
     "offValue": 1.0,
     "defaultValue": 1.0,
-    "options": [0.5, 1.0, 2.0, 3.0, 5.0]
+    "options": [0.5, 1.0, 2.0, 3.0, 5.0],
+    "allowsCustomValue": true
   },
   {
     "id": "terminal-focus-follows-mouse",
@@ -900,6 +906,7 @@
     "onValue": 1,
     "offValue": 2,
     "options": [1, 2, 5],
+    "allowsCustomValue": true,
     "appToRestart": "Activity Monitor"
   },
   {
@@ -1125,6 +1132,7 @@
     "offValue": 19.0,
     "defaultValue": 19.0,
     "options": [19.0, 12.0, 8.0],
+    "allowsCustomValue": true,
     "requiresRelaunch": true
   },
   {
@@ -1139,6 +1147,7 @@
     "offValue": 10.0,
     "defaultValue": 10.0,
     "options": [10.0, 5.0, 0.0],
+    "allowsCustomValue": true,
     "requiresRelaunch": true
   },
   {
@@ -1203,6 +1212,7 @@
     "offValue": 64,
     "defaultValue": 64,
     "options": [16, 32, 48, 64, 96, 128],
+    "allowsCustomValue": true,
     "appToRestart": "Dock"
   },
   {
@@ -1231,6 +1241,7 @@
     "onValue": 20.0,
     "offValue": 10.0,
     "defaultValue": 10.0,
-    "options": [10.0, 20.0]
+    "options": [10.0, 20.0],
+    "allowsCustomValue": true
   }
 ]

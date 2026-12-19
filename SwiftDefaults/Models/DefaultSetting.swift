@@ -36,10 +36,11 @@ struct DefaultSetting: Decodable, Identifiable, Sendable {
     let requiresRelaunch: Bool?
     let appToRestart: String?
     let options: [SettingValue]?
+    let allowsCustomValue: Bool?
 
     private enum CodingKeys: String, CodingKey {
         case id, category, subcategory, title, description, domain, key, type
-        case onValue, offValue, defaultValue, requiresRelaunch, appToRestart, options
+        case onValue, offValue, defaultValue, requiresRelaunch, appToRestart, options, allowsCustomValue
     }
 
     /// Decodes values by the declared type, so float 0.0 stays a float.
@@ -60,6 +61,7 @@ struct DefaultSetting: Decodable, Identifiable, Sendable {
             .map { try $0.settingValue(as: decodedType) }
         requiresRelaunch = try container.decodeIfPresent(Bool.self, forKey: .requiresRelaunch)
         appToRestart = try container.decodeIfPresent(String.self, forKey: .appToRestart)
+        allowsCustomValue = try container.decodeIfPresent(Bool.self, forKey: .allowsCustomValue)
         if container.contains(.options) {
             var nested = try container.nestedUnkeyedContainer(forKey: .options)
             var values: [SettingValue] = []
@@ -74,6 +76,31 @@ struct DefaultSetting: Decodable, Identifiable, Sendable {
 
     /// Shown for a key with nothing on disk: the entry's `defaultValue`, else `offValue`.
     var fallbackValue: SettingValue { defaultValue ?? offValue }
+
+    /// Shell-ready `defaults write` command for `value`, or nil when the value does
+    /// not match the declared type. String values are single-quoted so spaces and
+    /// `~/` reach `defaults` literally. Matches `DefaultsEngine.write` flags.
+    func cliWriteCommand(for value: SettingValue) -> String? {
+        let flag: String
+        let argument: String
+        switch (type, value) {
+        case (.boolean, .boolean(let enabled)):
+            flag = "-bool"
+            argument = enabled ? "true" : "false"
+        case (.integer, .integer(let number)):
+            flag = "-int"
+            argument = String(number)
+        case (.string, .string(let text)):
+            flag = "-string"
+            argument = "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        case (.float, .float(let number)):
+            flag = "-float"
+            argument = String(number)
+        default:
+            return nil
+        }
+        return "defaults write \(domain) \(key) \(flag) \(argument)"
+    }
 }
 
 /// One JSON scalar read without a declared type, so the same code serves keyed values

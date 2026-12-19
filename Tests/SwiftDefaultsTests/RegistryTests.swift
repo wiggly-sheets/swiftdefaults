@@ -33,6 +33,23 @@ final class RegistryTests: XCTestCase {
         }
     }
 
+    /// Settings whose key accepts any value beyond the listed presets declare it,
+    /// while enumerated choices stay pickers.
+    func testFreeFormSettingsAllowCustomValues() throws {
+        let byId = Dictionary(uniqueKeysWithValues: try Registry.load().map { ($0.id, $0) })
+        for id in [
+            "dock-icon-size", "dock-large-size", "dock-autohide-animation", "dock-autohide-delay",
+            "finder-toolbar-rollover-delay", "menubar-date-format", "mouse-scaling",
+            "activity-monitor-update-period", "appearance-glass-corner-radius",
+            "appearance-convolution-override", "screenshot-thumbnail-expiration",
+        ] {
+            XCTAssertEqual(try XCTUnwrap(byId[id]).allowsCustomValue, true, id)
+        }
+        for id in ["dock-position", "dock-minimize-effect", "screenshot-format", "finder-default-view-style"] {
+            XCTAssertNotEqual(try XCTUnwrap(byId[id]).allowsCustomValue, true, id)
+        }
+    }
+
     // MARK: - Rejected registries
 
     func testValidateRejectsDuplicateID() throws {
