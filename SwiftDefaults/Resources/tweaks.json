@@ -1,6 +1,7 @@
 [
   {
     "id": "dock-position",
+    "minMacOS": "15",
     "category": "Dock",
     "subcategory": "Position & Arrangement",
     "title": "Dock Position",
@@ -16,6 +17,7 @@
   },
   {
     "id": "dock-icon-size",
+    "minMacOS": "15",
     "category": "Dock",
     "subcategory": "Sizing",
     "title": "Dock Icon Size",
@@ -46,6 +48,7 @@
   },
   {
     "id": "dock-autohide-animation",
+    "minMacOS": "15",
     "category": "Dock",
     "subcategory": "Behaviour",
     "title": "Dock Autohide Animation Time",
@@ -62,6 +65,7 @@
   },
   {
     "id": "dock-autohide-delay",
+    "minMacOS": "15",
     "category": "Dock",
     "subcategory": "Behaviour",
     "title": "Dock Autohide Delay",
@@ -78,6 +82,7 @@
   },
   {
     "id": "dock-show-recents",
+    "minMacOS": "15",
     "category": "Dock",
     "subcategory": "Position & Arrangement",
     "title": "Show Recent Apps in Dock",
@@ -92,6 +97,7 @@
   },
   {
     "id": "dock-minimize-effect",
+    "minMacOS": "15",
     "category": "Dock",
     "subcategory": "Position & Arrangement",
     "title": "Minimize Animation Effect",
@@ -107,6 +113,7 @@
   },
   {
     "id": "dock-static-only",
+    "minMacOS": "15",
     "category": "Dock",
     "subcategory": "Behaviour",
     "title": "Show Active Apps Only",
@@ -121,6 +128,7 @@
   },
   {
     "id": "dock-scroll-to-open",
+    "minMacOS": "15",
     "category": "Dock",
     "subcategory": "Behaviour",
     "title": "Scroll on Dock Icon to Expose",
@@ -135,6 +143,7 @@
   },
   {
     "id": "dock-magnification",
+    "minMacOS": "15",
     "category": "Dock",
     "subcategory": "Position & Arrangement",
     "title": "Enable Dock Magnification",
@@ -149,6 +158,7 @@
   },
   {
     "id": "screenshot-disable-shadow",
+    "minMacOS": "15",
     "category": "Screenshots",
     "subcategory": "Capture & Format",
     "title": "Disable Screenshot Shadows",
@@ -162,6 +172,7 @@
   },
   {
     "id": "screenshot-include-date",
+    "minMacOS": "15",
     "category": "Screenshots",
     "subcategory": "Capture & Format",
     "title": "Include Date in Filename",
@@ -175,6 +186,7 @@
   },
   {
     "id": "screenshot-location",
+    "minMacOS": "15",
     "category": "Screenshots",
     "subcategory": "Location",
     "title": "Screenshot Save Location",
@@ -190,6 +202,7 @@
   },
   {
     "id": "screenshot-show-thumbnail",
+    "minMacOS": "15",
     "category": "Screenshots",
     "subcategory": "Capture & Format",
     "title": "Show Floating Thumbnail",
@@ -203,6 +216,7 @@
   },
   {
     "id": "screenshot-format",
+    "minMacOS": "15",
     "category": "Screenshots",
     "subcategory": "Capture & Format",
     "title": "Screenshot Format",
@@ -217,6 +231,7 @@
   },
   {
     "id": "safari-show-full-url",
+    "minMacOS": "15",
     "category": "Safari",
     "title": "Show Full URL in Address Bar",
     "description": "Shows the full website address in the Smart Search field. Quit Safari first.",
@@ -230,6 +245,7 @@
   },
   {
     "id": "finder-quit-menu",
+    "minMacOS": "15",
     "category": "Finder",
     "subcategory": "Files & Folders",
     "title": "Add Quit to Finder Menu",
@@ -244,6 +260,7 @@
   },
   {
     "id": "finder-show-all-extensions",
+    "minMacOS": "15",
     "category": "Finder",
     "subcategory": "Files & Folders",
     "title": "Show All Filename Extensions",
@@ -258,6 +275,7 @@
   },
   {
     "id": "finder-show-hidden-files",
+    "minMacOS": "15",
     "category": "Finder",
     "subcategory": "Files & Folders",
     "title": "Show Hidden Files",
@@ -272,6 +290,7 @@
   },
   {
     "id": "finder-show-path-bar",
+    "minMacOS": "15",
     "category": "Finder",
     "subcategory": "Windows & Tabs",
     "title": "Show Path Bar",
@@ -286,6 +305,7 @@
   },
   {
     "id": "finder-default-view-style",
+    "minMacOS": "15",
     "category": "Finder",
     "subcategory": "Files & Folders",
     "title": "Default View Style",
@@ -301,6 +321,7 @@
   },
   {
     "id": "finder-sort-folders-first",
+    "minMacOS": "15",
     "category": "Finder",
     "subcategory": "Files & Folders",
     "title": "Keep Folders on Top",
@@ -315,6 +336,7 @@
   },
   {
     "id": "finder-spawn-tab",
+    "minMacOS": "15",
     "category": "Finder",
     "subcategory": "Tabs & Trash",
     "title": "Open Folders in New Tab",
@@ -329,6 +351,7 @@
   },
   {
     "id": "finder-default-search-scope",
+    "minMacOS": "15",
     "category": "Finder",
     "subcategory": "Files & Folders",
     "title": "Default Search Scope",
@@ -344,6 +367,7 @@
   },
   {
     "id": "finder-empty-trash-30-days",
+    "minMacOS": "15",
     "category": "Finder",
     "subcategory": "Tabs & Trash",
     "title": "Empty Bin After 30 Days",
@@ -358,6 +382,7 @@
   },
   {
     "id": "finder-extension-change-warning",
+    "minMacOS": "15",
     "category": "Finder",
     "subcategory": "Tabs & Trash",
     "title": "Warn on Extension Change",
@@ -372,6 +397,7 @@
   },
   {
     "id": "finder-save-to-disk",
+    "minMacOS": "15",
     "category": "Finder",
     "subcategory": "Files & Folders",
     "title": "Save New Documents to iCloud",
@@ -399,6 +425,7 @@
   },
   {
     "id": "finder-toolbar-rollover-delay",
+    "minMacOS": "15",
     "category": "Finder",
     "subcategory": "Windows & Tabs",
     "title": "Toolbar Title Rollover Delay",
@@ -415,6 +442,7 @@
   },
   {
     "id": "finder-sidebar-icon-size",
+    "minMacOS": "15",
     "category": "Finder",
     "subcategory": "Windows & Tabs",
     "title": "Sidebar Icon Size",
@@ -430,6 +458,7 @@
   },
   {
     "id": "finder-column-autosize",
+    "minMacOS": "26",
     "category": "Finder",
     "subcategory": "Windows & Tabs",
     "title": "Column View Auto Sizing",
@@ -444,6 +473,7 @@
   },
   {
     "id": "finder-show-status-bar",
+    "minMacOS": "15",
     "category": "Finder",
     "subcategory": "Windows & Tabs",
     "title": "Show Status Bar",
@@ -458,6 +488,7 @@
   },
   {
     "id": "finder-posix-path-in-title",
+    "minMacOS": "15",
     "category": "Finder",
     "subcategory": "Windows & Tabs",
     "title": "Show Full Path in Title Bar",
@@ -472,6 +503,7 @@
   },
   {
     "id": "desktop-sort-folders-first",
+    "minMacOS": "15",
     "category": "Desktop",
     "subcategory": "Icons",
     "title": "Keep Folders on Top on Desktop",
@@ -486,6 +518,7 @@
   },
   {
     "id": "desktop-show-icons",
+    "minMacOS": "15",
     "category": "Desktop",
     "subcategory": "Icons",
     "title": "Show Desktop Icons",
@@ -500,6 +533,7 @@
   },
   {
     "id": "desktop-show-hard-drives",
+    "minMacOS": "15",
     "category": "Desktop",
     "subcategory": "Volumes",
     "title": "Show Hard Disks on Desktop",
@@ -514,6 +548,7 @@
   },
   {
     "id": "desktop-show-external",
+    "minMacOS": "15",
     "category": "Desktop",
     "subcategory": "Volumes",
     "title": "Show External Disks on Desktop",
@@ -528,6 +563,7 @@
   },
   {
     "id": "desktop-show-removable",
+    "minMacOS": "15",
     "category": "Desktop",
     "subcategory": "Volumes",
     "title": "Show Removable Media on Desktop",
@@ -542,6 +578,7 @@
   },
   {
     "id": "desktop-show-servers",
+    "minMacOS": "15",
     "category": "Desktop",
     "subcategory": "Volumes",
     "title": "Show Connected Servers on Desktop",
@@ -556,6 +593,7 @@
   },
   {
     "id": "menubar-flash-separators",
+    "minMacOS": "15",
     "category": "Menu Bar",
     "title": "Flash Clock Separators",
     "description": "The menu bar clock colon flashes once per second.",
@@ -583,6 +621,7 @@
   },
   {
     "id": "menubar-clock-seconds",
+    "minMacOS": "15",
     "category": "Menu Bar",
     "title": "Show Seconds in Menu Bar Clock",
     "description": "Adds seconds to the date and time in the menu bar.",
@@ -607,6 +646,7 @@
   },
   {
     "id": "mouse-scaling",
+    "minMacOS": "15",
     "category": "Mouse",
     "title": "Mouse Tracking Speed",
     "description": "Mouse cursor speed scalar. Site demos 1. Higher is faster.",
@@ -621,6 +661,7 @@
   },
   {
     "id": "terminal-focus-follows-mouse",
+    "minMacOS": "15",
     "category": "Mouse",
     "title": "Focus Follows Mouse in Terminal",
     "description": "Hovering over a Terminal window gives it keyboard focus. Terminal windows only.",
@@ -634,6 +675,7 @@
   },
   {
     "id": "trackpad-click-threshold",
+    "minMacOS": "15",
     "category": "Trackpad",
     "subcategory": "Clicking",
     "title": "Trackpad Click Weight",
@@ -674,6 +716,7 @@
   },
   {
     "id": "trackpad-three-finger-drag",
+    "minMacOS": "15",
     "category": "Trackpad",
     "subcategory": "Gestures & Scrolling",
     "title": "Three-Finger Drag",
@@ -687,6 +730,7 @@
   },
   {
     "id": "trackpad-tap-to-click",
+    "minMacOS": "15",
     "category": "Trackpad",
     "subcategory": "Clicking",
     "title": "Tap to Click",
@@ -700,6 +744,7 @@
   },
   {
     "id": "keyboard-press-and-hold",
+    "minMacOS": "15",
     "category": "Keyboard",
     "subcategory": "Typing",
     "title": "Press and Hold for Accents",
@@ -712,6 +757,7 @@
   },
   {
     "id": "keyboard-fn-usage",
+    "minMacOS": "15",
     "category": "Keyboard",
     "subcategory": "Function Keys",
     "title": "Fn Globe Key Action",
@@ -727,6 +773,7 @@
   },
   {
     "id": "keyboard-function-keys",
+    "minMacOS": "15",
     "category": "Keyboard",
     "subcategory": "Function Keys",
     "title": "Use F1-F12 as Function Keys",
@@ -740,6 +787,7 @@
   },
   {
     "id": "keyboard-navigation",
+    "minMacOS": "15",
     "category": "Keyboard",
     "subcategory": "Typing",
     "title": "Full Keyboard Navigation",
@@ -753,6 +801,7 @@
   },
   {
     "id": "keyboard-period-doublespace",
+    "minMacOS": "15",
     "category": "Keyboard",
     "subcategory": "Typing",
     "title": "Add Period With Double-Space",
@@ -777,6 +826,7 @@
   },
   {
     "id": "mission-control-mru-spaces",
+    "minMacOS": "15",
     "category": "Mission Control",
     "title": "Rearrange Spaces Automatically",
     "description": "Spaces reorder automatically based on most recent use.",
@@ -789,6 +839,7 @@
   },
   {
     "id": "mission-control-group-apps",
+    "minMacOS": "15",
     "category": "Mission Control",
     "title": "Group Windows by App",
     "description": "Mission Control groups windows by application.",
@@ -801,6 +852,7 @@
   },
   {
     "id": "mission-control-switch-space",
+    "minMacOS": "15",
     "category": "Mission Control",
     "title": "Switch to Space With App Windows",
     "description": "Switching to an app jumps to its Space with open windows.",
@@ -813,6 +865,7 @@
   },
   {
     "id": "mission-control-separate-spaces",
+    "minMacOS": "15",
     "category": "Mission Control",
     "title": "Displays Have Separate Spaces",
     "description": "Each display gets its own Spaces. May need log out.",
@@ -836,6 +889,7 @@
   },
   {
     "id": "xcode-build-duration",
+    "minMacOS": "15",
     "category": "Xcode",
     "title": "Show Build Durations",
     "description": "Shows build duration in the Xcode activity viewer.",
@@ -861,6 +915,7 @@
   },
   {
     "id": "textedit-richtext",
+    "minMacOS": "15",
     "category": "TextEdit",
     "title": "Default to Rich Text",
     "description": "New TextEdit documents use RTF. Off gives plain text.",
@@ -885,6 +940,7 @@
   },
   {
     "id": "timemachine-no-new-disk-offer",
+    "minMacOS": "15",
     "category": "Time Machine",
     "title": "Stop Offering New Disks",
     "description": "Time Machine stops prompting to use newly attached disks for backup.",
@@ -897,6 +953,7 @@
   },
   {
     "id": "activity-monitor-update-period",
+    "minMacOS": "15",
     "category": "Activity Monitor",
     "title": "Update Frequency",
     "description": "Activity Monitor refresh interval in seconds.",
@@ -911,6 +968,7 @@
   },
   {
     "id": "activity-monitor-icon-type",
+    "minMacOS": "15",
     "category": "Activity Monitor",
     "title": "Dock Icon Type",
     "description": "Activity Monitor Dock icon. 0 app icon, 2 network graphs, 3 disk graphs, 5 CPU meter, 6 CPU history.",
@@ -937,6 +995,7 @@
   },
   {
     "id": "misc-apple-intelligence",
+    "minMacOS": "15.3",
     "category": "Miscellaneous",
     "title": "Apple Intelligence",
     "description": "CAUTION: toggles Apple Intelligence system-wide. macOS 15.3+ on Apple Silicon only. Patch ID may change between releases.",
@@ -949,6 +1008,7 @@
   },
   {
     "id": "misc-help-devmode",
+    "minMacOS": "15",
     "category": "Miscellaneous",
     "title": "Help Viewer Debug Mode",
     "description": "Pins the Help window above other windows.",
@@ -961,6 +1021,7 @@
   },
   {
     "id": "misc-dock-springload-all",
+    "minMacOS": "15",
     "category": "Miscellaneous",
     "title": "Spring Loading for All Dock Items",
     "description": "Dragging a file over any Dock icon and hovering opens the app.",
@@ -974,6 +1035,7 @@
   },
   {
     "id": "misc-music-notifications",
+    "minMacOS": "15",
     "category": "Miscellaneous",
     "title": "Music Song Notifications",
     "description": "Shows a notification when the song changes in Music.",
@@ -986,6 +1048,7 @@
   },
   {
     "id": "misc-lsquarantine",
+    "minMacOS": "15",
     "category": "Miscellaneous",
     "title": "Download Quarantine Warning",
     "description": "CAUTION: turning off disables the Downloaded from Internet warning. Weakens malware protection.",
@@ -999,6 +1062,7 @@
   },
   {
     "id": "misc-close-confirm",
+    "minMacOS": "15",
     "category": "Miscellaneous",
     "title": "Confirm Changes on Close",
     "description": "CAUTION: turning off removes the save prompt in apps that do not autosave, so unsaved changes can be lost. Relaunch app to apply.",
@@ -1021,6 +1085,7 @@
   },
   {
     "id": "wm-disable-tiling-animations",
+    "minMacOS": "15",
     "category": "Window Manager",
     "subcategory": "Animation",
     "title": "Disable Tiling Animations",
@@ -1034,6 +1099,7 @@
   },
   {
     "id": "wm-tiled-margins",
+    "minMacOS": "15",
     "category": "Window Manager",
     "subcategory": "Spaces & Arrangement",
     "title": "Tiled Window Margins",
@@ -1047,6 +1113,7 @@
   },
   {
     "id": "wm-tiling-edge-drag",
+    "minMacOS": "15",
     "category": "Window Manager",
     "subcategory": "Spaces & Arrangement",
     "title": "Tile by Edge Drag",
@@ -1060,6 +1127,7 @@
   },
   {
     "id": "wm-top-tiling-edge-drag",
+    "minMacOS": "15",
     "category": "Window Manager",
     "subcategory": "Spaces & Arrangement",
     "title": "Tile by Top Edge Drag",
@@ -1073,6 +1141,7 @@
   },
   {
     "id": "wm-click-show-desktop",
+    "minMacOS": "15",
     "category": "Window Manager",
     "subcategory": "Spaces & Arrangement",
     "title": "Click Wallpaper to Show Desktop",
@@ -1110,6 +1179,7 @@
   },
   {
     "id": "appearance-floating-sidebar",
+    "minMacOS": "26",
     "category": "Appearance",
     "title": "Floating Sidebar Appearance",
     "description": "CAUTION: experimental. Sidebars use floating style by default. Relaunch app to apply.",
@@ -1122,6 +1192,7 @@
   },
   {
     "id": "appearance-glass-corner-radius",
+    "minMacOS": "26",
     "category": "Appearance",
     "title": "Glass Corner Radius",
     "description": "CAUTION: experimental. Minimum corner radius for glass sidebars. Default 19.",
@@ -1137,6 +1208,7 @@
   },
   {
     "id": "appearance-convolution-override",
+    "minMacOS": "26",
     "category": "Appearance",
     "title": "Background Blur Strength",
     "description": "CAUTION: experimental. Overrides background blur strength. Default 10. Wrong values distort transparency.",
@@ -1176,6 +1248,7 @@
   },
   {
     "id": "windows-drag-on-gesture",
+    "minMacOS": "15",
     "category": "Windows",
     "title": "Drag Windows With Gesture",
     "description": "Move windows with trackpad gesture without grabbing the title bar.",
@@ -1201,6 +1274,7 @@
   },
   {
     "id": "dock-large-size",
+    "minMacOS": "15",
     "category": "Dock",
     "subcategory": "Sizing",
     "title": "Dock Magnified Size",
@@ -1246,6 +1320,7 @@
   },
   {
     "id": "dock-show-process-indicators",
+    "minMacOS": "15",
     "category": "Dock",
     "subcategory": "Behaviour",
     "title": "Show Running Indicator Dots",
@@ -1260,6 +1335,7 @@
   },
   {
     "id": "dock-launch-animation",
+    "minMacOS": "15",
     "category": "Dock",
     "subcategory": "Behaviour",
     "title": "Launch Bounce Animation",
@@ -1274,6 +1350,7 @@
   },
   {
     "id": "dock-minimize-to-app",
+    "minMacOS": "15",
     "category": "Dock",
     "subcategory": "Position & Arrangement",
     "title": "Minimize Into App Icon",
@@ -1288,6 +1365,7 @@
   },
   {
     "id": "finder-warn-empty-trash",
+    "minMacOS": "15",
     "category": "Finder",
     "subcategory": "Tabs & Trash",
     "title": "Warn Before Emptying Trash",
@@ -1302,6 +1380,7 @@
   },
   {
     "id": "finder-new-window-target",
+    "minMacOS": "15",
     "category": "Finder",
     "subcategory": "Files & Folders",
     "title": "New Finder Window Location",
@@ -1316,6 +1395,7 @@
   },
   {
     "id": "keyboard-auto-spelling-correction",
+    "minMacOS": "15",
     "category": "Keyboard",
     "subcategory": "Typing",
     "title": "Automatic Spelling Correction",
@@ -1329,6 +1409,7 @@
   },
   {
     "id": "keyboard-smart-quotes",
+    "minMacOS": "15",
     "category": "Keyboard",
     "subcategory": "Typing",
     "title": "Smart Quotes",
@@ -1342,6 +1423,7 @@
   },
   {
     "id": "keyboard-smart-dashes",
+    "minMacOS": "15",
     "category": "Keyboard",
     "subcategory": "Typing",
     "title": "Smart Dashes",
@@ -1355,6 +1437,7 @@
   },
   {
     "id": "keyboard-auto-capitalization",
+    "minMacOS": "15",
     "category": "Keyboard",
     "subcategory": "Typing",
     "title": "Automatic Capitalization",
@@ -1368,6 +1451,7 @@
   },
   {
     "id": "keyboard-inline-prediction",
+    "minMacOS": "15",
     "category": "Keyboard",
     "subcategory": "Typing",
     "title": "Inline Predictive Text",
@@ -1381,6 +1465,7 @@
   },
   {
     "id": "keyboard-repeat-rate",
+    "minMacOS": "15",
     "category": "Keyboard",
     "subcategory": "Typing",
     "title": "Key Repeat Rate",
@@ -1396,6 +1481,7 @@
   },
   {
     "id": "keyboard-repeat-delay",
+    "minMacOS": "15",
     "category": "Keyboard",
     "subcategory": "Typing",
     "title": "Key Repeat Delay",
@@ -1423,6 +1509,7 @@
   },
   {
     "id": "mouse-scrollbar-click",
+    "minMacOS": "15",
     "category": "Mouse",
     "title": "Click Scroll Bar to Jump",
     "description": "Clicking the scroll bar track jumps to that spot. Off pages one screen at a time.",
@@ -1435,6 +1522,7 @@
   },
   {
     "id": "appearance-scroll-bars",
+    "minMacOS": "15",
     "category": "Appearance",
     "title": "Scroll Bar Visibility",
     "description": "When scroll bars appear. Automatic follows the input device; Always keeps them visible.",
@@ -1462,6 +1550,7 @@
   },
   {
     "id": "appearance-menu-item-icons",
+    "minMacOS": "26",
     "category": "Appearance",
     "title": "Menu Item Icons",
     "description": "Show icons next to commands in menus. Off gives text-only menus.",
@@ -1474,6 +1563,7 @@
   },
   {
     "id": "menubar-analog-clock",
+    "minMacOS": "15",
     "category": "Menu Bar",
     "title": "Analog Clock",
     "description": "Show a small analog clock in the menu bar instead of a digital clock.",
@@ -1487,6 +1577,7 @@
   },
   {
     "id": "activity-monitor-default-filter",
+    "minMacOS": "15",
     "category": "Activity Monitor",
     "title": "Default Process Filter",
     "description": "Process list shown when Activity Monitor opens. 100 All Processes, 101 Hierarchical, 102 My Processes.",
@@ -1501,6 +1592,7 @@
   },
   {
     "id": "windows-titlebar-double-click",
+    "minMacOS": "15",
     "category": "Windows",
     "title": "Title Bar Double-Click Action",
     "description": "Action when double-clicking a window title bar.",
@@ -1514,6 +1606,7 @@
   },
   {
     "id": "windows-tabbing-mode",
+    "minMacOS": "15",
     "category": "Windows",
     "title": "Window Tabbing Mode",
     "description": "Whether new windows open as tabs. Always merges windows into tabs, Manual keeps them separate, Fullscreen tabs only in full screen.",
@@ -1527,6 +1620,7 @@
   },
   {
     "id": "trackpad-disable-force-click",
+    "minMacOS": "15",
     "category": "Trackpad",
     "subcategory": "Clicking",
     "title": "Disable Force Click",
@@ -1540,6 +1634,7 @@
   },
   {
     "id": "trackpad-haptic-feedback",
+    "minMacOS": "15",
     "category": "Trackpad",
     "subcategory": "Clicking",
     "title": "Force Click Haptic Feedback",
@@ -1553,6 +1648,7 @@
   },
   {
     "id": "trackpad-force-click-pressure",
+    "minMacOS": "15",
     "category": "Trackpad",
     "subcategory": "Clicking",
     "title": "Force Click Pressure",
@@ -1579,6 +1675,7 @@
   },
   {
     "id": "misc-no-network-ds-store",
+    "minMacOS": "15",
     "category": "Miscellaneous",
     "title": "No .DS_Store on Network Volumes",
     "description": "Prevents Finder from writing .DS_Store metadata files to shared network volumes.",
@@ -1591,6 +1688,7 @@
   },
   {
     "id": "misc-no-usb-ds-store",
+    "minMacOS": "15",
     "category": "Miscellaneous",
     "title": "No .DS_Store on USB Volumes",
     "description": "Prevents Finder from writing .DS_Store metadata files to USB and external drives.",
@@ -1603,6 +1701,7 @@
   },
   {
     "id": "mission-control-app-switcher-all-displays",
+    "minMacOS": "15",
     "category": "Mission Control",
     "title": "App Switcher on All Displays",
     "description": "Show the Cmd+Tab app switcher on every display instead of only the active display.",
@@ -1616,6 +1715,7 @@
   },
   {
     "id": "menubar-clock-24-hour",
+    "minMacOS": "15",
     "category": "Menu Bar",
     "title": "24-Hour Clock",
     "description": "Use 24-hour time in the menu bar clock instead of 12-hour with AM/PM.",
@@ -1629,6 +1729,7 @@
   },
   {
     "id": "menubar-status-item-spacing",
+    "minMacOS": "15",
     "category": "Menu Bar",
     "title": "Menu Bar Icon Spacing",
     "description": "Pixel spacing between menu bar status icons. Default about 12; lower packs icons tighter.",
@@ -1643,6 +1744,7 @@
   },
   {
     "id": "menubar-status-item-padding",
+    "minMacOS": "15",
     "category": "Menu Bar",
     "title": "Menu Bar Icon Padding",
     "description": "Selection padding around each menu bar status icon. Default about 8; lower packs icons tighter.",
@@ -1657,6 +1759,7 @@
   },
   {
     "id": "trackpad-tracking-speed",
+    "minMacOS": "15",
     "category": "Trackpad",
     "subcategory": "Gestures & Scrolling",
     "title": "Trackpad Tracking Speed",
@@ -1672,6 +1775,7 @@
   },
   {
     "id": "wm-stage-manager",
+    "minMacOS": "15",
     "category": "Window Manager",
     "subcategory": "Spaces & Arrangement",
     "title": "Stage Manager",
@@ -1685,6 +1789,7 @@
   },
   {
     "id": "wm-stage-manager-autohide",
+    "minMacOS": "15",
     "category": "Window Manager",
     "subcategory": "Spaces & Arrangement",
     "title": "Auto-Hide Stage Manager Strip",
@@ -1697,6 +1802,7 @@
   },
   {
     "id": "wm-stage-manager-hide-desktop",
+    "minMacOS": "15",
     "category": "Window Manager",
     "subcategory": "Spaces & Arrangement",
     "title": "Hide Desktop Items in Stage Manager",
@@ -1709,6 +1815,7 @@
   },
   {
     "id": "wm-tiling-option-key",
+    "minMacOS": "15",
     "category": "Window Manager",
     "subcategory": "Spaces & Arrangement",
     "title": "Hold Option to Tile Windows",

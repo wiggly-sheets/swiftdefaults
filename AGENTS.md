@@ -24,7 +24,7 @@
 - `Makefile` — `help build test verify run install app app-arm app-intel app-bundle-debug run-bundle-debug dmg dmg-arm dmg-intel release-artifacts release-notes release clean`; assembles the per-architecture `.app` bundles and the `SwiftDefaults_SwiftDefaults.bundle` resource bundle by hand, signs each bundle ad-hoc, installs the bundle for this Mac to `/Applications`, builds and verifies both disk images and `release/checksums.txt`
 - `scripts/changelog.sh` — the shared changelog shape: `check`, `bump X.Y.Z`, `notes X.Y.Z`
 - `scripts/release.sh` — the release driver: bump the changelog, test, build, verify, commit the bump, tag
-- `Tests/SwiftDefaultsTests/` — `ParsingTests`, `RegistryTests`, `ProfileTests`, `BatchExecutorTests`, `SettingsViewModelTests`, `TestSupport` (64 tests)
+- `Tests/SwiftDefaultsTests/` — `ParsingTests`, `RegistryTests`, `ProfileTests`, `BatchExecutorTests`, `SettingsViewModelTests`, `TestSupport` (73 tests)
 - `.github/workflows/ci.yml` — `make build`, `make test`, `make app-arm`, `make app-intel`, `make verify` on push to main and on pull requests
 - `.github/workflows/swiftdefaults-release.yml` — tag `v*` only: tests, `make release-artifacts`, `make verify`, `scripts/changelog.sh notes`, publish
 - `docs/ARCHITECTURE.md` — MVVM flow and restart handling
@@ -56,6 +56,7 @@ Each entry is a `DefaultSetting`:
 | `defaultValue` | no | Shown for a key with nothing on disk; falls back to `offValue` |
 | `options` | no | Documents valid values for multi-choice settings |
 | `allowsCustomValue` | no | `true` renders an editable field plus a Presets menu for entries whose key accepts arbitrary values |
+| `minMacOS` / `maxMacOS` | no | Inclusive supported OS range as `"major"` or `"major.minor"` (e.g. `"15.3"`, `"26"`). Omit when unverified; entries stay available and show an Unverified badge |
 | `appToRestart` | no | App name shown as "Takes effect after X relaunches" |
 | `requiresRelaunch` | no | True when a relaunch/logout is needed beyond one app |
 
@@ -69,6 +70,8 @@ Each entry is a `DefaultSetting`:
 4. Verify `swift build` and `swift test` still pass (registry loads at runtime via `Bundle.module`).
 5. Splitting a category into subcategories is all or nothing: either every entry in a category sets `subcategory` or none does. `validate()` rejects a half-split registry at load, naming the entry that is missing one.
 6. Prefer `appToRestart` over `requiresRelaunch` when a single app relaunch suffices; use `CAUTION:` in the description for destructive or security-adjacent entries.
+7. Set `minMacOS`/`maxMacOS` only for a verified range; `validate()` rejects malformed bounds (anything but `major` or `major.minor`) and `minMacOS` after `maxMacOS`. An omitted minor in `maxMacOS` covers the whole major (e.g. `"26"` includes 26.6). Leave unverified entries without a range: they stay available with an Unverified badge, and unsupported rows stay visible but disabled. Profile import skips unsupported entries and reports them in the skipped count.
+8. Value semantics that genuinely differ by macOS version get per-version presets for that entry only; do not add a generic variant engine.
 
 ## Engine rules
 
@@ -83,6 +86,7 @@ Each entry is a `DefaultSetting`:
 - Edits are staged in memory: `stage`/`stageOption` store a typed `SettingValue` on `LiveSetting.staged`; nothing reaches disk until `applyPending` writes them all. Failures stay staged, and so do ids with no captured original — those are never written either and set an error message. An edit staged while an apply runs is kept, and a written edit clears only if it was not re-staged meanwhile. `discardPending` drops staged edits.
 - Revert semantics live in `LiveSetting`: the original is captured once (`original: LiveSetting.Original?`) as a typed `SettingValue` — or `.absent` when the key was not on disk — during the first read in `SettingsReader.refresh()`; a value that does not match its declared type is not captured, and neither is one that reads back as a plist container (text starting with `{` or `(`). `markReverted()` keeps that capture, because disk now holds it again, so the same tweak can be applied and reverted again without a re-read. Revert rewrites the captured value, or `delete`s the key when it was absent.
 - `resetAll` discards edits staged when it started and reverts every id this session applied (`LiveSetting.applied`); a failed restore leaves that id's staged edits untouched, and an edit staged during a successful restore clears only if not re-staged meanwhile.
+- macOS gating is pure on `DefaultSetting.availability(on:)` over an injected `OperatingSystemVersion` (production: `ProcessInfo.processInfo.operatingSystemVersion`). `SettingsViewModel` refuses stage/stageOption and applyPending for an unsupported entry; profile import resolves against the receiving Mac's OS and reports skipped entries. `unverified` (no metadata) remains available and stageable with an Unverified badge/tooltip.
 - No force-unwrap, no background daemons, no bulk apply. One toggle stages one key; only `applyPending`, `resetAll` and `revert` write to disk.
 
 ## Build / verify
@@ -98,7 +102,7 @@ jq length SwiftDefaults/Resources/tweaks.json
 
 Build through `make`, not a bare `swift build`. SwiftPM records the deployment target in the Mach-O's `LC_BUILD_VERSION` SDK field, and macOS uses that field to decide whether an app gets the Liquid Glass design. The Makefile restates the installed SDK version at link time; `vtool -show-build SwiftDefaults-arm64.app/Contents/MacOS/SwiftDefaults` must report `minos 15.0` and the current SDK (27.2 here).
 
-Tests live in `Tests/SwiftDefaultsTests/` (64 tests): `ParsingTests` covers boolean and numeric parsing, absence detection, staging, revert bookkeeping and container rendering; `RegistryTests` covers the shipped registry, `validate()`, the category catalog and sidebar grouping; `ProfileTests` covers import planning and import counting; `BatchExecutorTests` covers batch ordering and chunk boundaries; `SettingsViewModelTests` covers VM apply/revert/reset lifecycles and failed-restore staging preservation against an in-memory fake `SettingsDisk`. Run them with `make test`.
+Tests live in `Tests/SwiftDefaultsTests/` (73 tests): `ParsingTests` covers boolean and numeric parsing, absence detection, staging, revert bookkeeping and container rendering; `RegistryTests` covers the shipped registry, `validate()`, macOS range gating, the category catalog and sidebar grouping; `ProfileTests` covers import planning, unsupported-entry skipping and import counting; `BatchExecutorTests` covers batch ordering and chunk boundaries; `SettingsViewModelTests` covers VM apply/revert/reset lifecycles, version-gated staging and failed-restore staging preservation against an in-memory fake `SettingsDisk`. Run them with `make test`.
 
 ## Git conventions
 

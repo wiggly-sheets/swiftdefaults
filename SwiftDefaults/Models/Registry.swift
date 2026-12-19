@@ -72,6 +72,13 @@ enum Registry {
                     throw RegistryError.invalidEntry("\(entry.id): domain/key \(entry.domain) \(entry.key)")
                 }
             }
+            let minMacOS = try validatedMacOSBound(entry.minMacOS, field: "minMacOS", id: entry.id)
+            let maxMacOS = try validatedMacOSBound(entry.maxMacOS, field: "maxMacOS", id: entry.id)
+            if let minMacOS, let maxMacOS, !MacOSVersion.rangeIsOrdered(min: minMacOS, max: maxMacOS) {
+                throw RegistryError.invalidEntry(
+                    "\(entry.id): minMacOS \(minMacOS.text) is after maxMacOS \(maxMacOS.text)"
+                )
+            }
         }
         // A category is either fully split into subcategories or fully flat, so the
         // sidebar never shows one section at category level and another one deeper.
@@ -80,5 +87,20 @@ enum Registry {
             guard group.contains(where: { $0.subcategory != nil }) else { continue }
             throw RegistryError.invalidEntry("\(category): \(unlabelled.id) has no subcategory, but others in the category do")
         }
+    }
+
+    /// Validates one optional `minMacOS`/`maxMacOS` boundary; nil stays unverified.
+    private static func validatedMacOSBound(
+        _ text: String?,
+        field: String,
+        id: String
+    ) throws -> MacOSVersion? {
+        guard let text else { return nil }
+        guard let parsed = MacOSVersion(text) else {
+            throw RegistryError.invalidEntry(
+                "\(id): \(field) must be major or major.minor, got \(text)"
+            )
+        }
+        return parsed
     }
 }

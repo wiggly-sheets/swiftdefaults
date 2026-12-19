@@ -73,6 +73,13 @@ You do not need to know what a domain or plist key is. But if you want to check,
 - Rows needing a wider relaunch flag `requiresRelaunch`
 - The app never force-restarts anything on its own; only an explicit Relaunch Now click sends `killall`
 
+### macOS version awareness
+
+- Registry entries carry optional `minMacOS` / `maxMacOS` bounds in `major` or `major.minor` form
+- Unsupported settings stay visible with their reason badge (e.g. `Requires macOS 26+`), and their controls are disabled
+- Unverified settings (no declared range) stay available with an `Unverified` badge and tooltip
+- Profile imports skip unsupported entries on the receiving Mac and report them under `Not imported (N)`
+
 ### Registry-driven
 
 - All tweaks live in one JSON file: `SwiftDefaults/Resources/tweaks.json`
@@ -224,7 +231,7 @@ swift run
 
 ### Running the tests
 
-The suite lives in `Tests/SwiftDefaultsTests/` (`ParsingTests`, `RegistryTests`, `ProfileTests`, `BatchExecutorTests`, `SettingsViewModelTests`) and covers the parsing, profile, registry, batching and view-model lifecycle contracts — 64 tests. Run it with:
+The suite lives in `Tests/SwiftDefaultsTests/` (`ParsingTests`, `RegistryTests`, `ProfileTests`, `BatchExecutorTests`, `SettingsViewModelTests`) and covers the parsing, profile, registry, version-gating, batching and view-model lifecycle contracts — 73 tests. Run it with:
 
 ```bash
 make test

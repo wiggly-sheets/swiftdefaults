@@ -27,11 +27,17 @@ final class SettingsViewModel: ObservableObject {
     private var stateIndex: [String: Int] = [:]
 
     private let disk: any SettingsDisk
+    private let osVersion: OperatingSystemVersion
 
     /// `settings` is a preloaded-registry seam for tests; production starts empty and
     /// fills through `load()`. `disk` defaults to the live engine; tests inject a fake.
-    init(settings: [DefaultSetting] = [], disk: any SettingsDisk = LiveSettingsDisk()) {
+    init(
+        settings: [DefaultSetting] = [],
+        disk: any SettingsDisk = LiveSettingsDisk(),
+        osVersion: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
+    ) {
         self.disk = disk
+        self.osVersion = osVersion
         setStates(settings.map { LiveSetting(setting: $0) })
     }
 
@@ -78,6 +84,36 @@ final class SettingsViewModel: ObservableObject {
         state(setting)?.staged != nil
     }
 
+    // MARK: - macOS availability
+
+    func availability(_ setting: DefaultSetting) -> DefaultSetting.Availability {
+        setting.availability(on: osVersion)
+    }
+
+    func isAvailable(_ setting: DefaultSetting) -> Bool {
+        availability(setting) != .unsupported
+    }
+
+    func availabilityBadge(_ setting: DefaultSetting) -> String? {
+        setting.availabilityBadge(on: osVersion)
+    }
+
+    func availabilityMessage(_ setting: DefaultSetting) -> String? {
+        setting.availabilityMessage(on: osVersion)
+    }
+
+    /// Blocks staging for settings outside their supported macOS range. Unverified
+    /// entries stay available so checkboxes and new OS releases do not hide them.
+    private func ensureAvailable(_ setting: DefaultSetting) -> Bool {
+        guard isAvailable(setting) else {
+            let reason = setting.availabilityMessage(on: osVersion)
+                ?? "not available on macOS \(osVersion.shortText)"
+            errorMessage = "\(setting.title): \(reason)"
+            return false
+        }
+        return true
+    }
+
     /// Asks through `requestReset()`/`resetAll()` semantics: confirms only when the
     /// user left "Ask before Reset" on (unset counts as on, matching @AppStorage).
     func requestReset() {
@@ -103,11 +139,13 @@ final class SettingsViewModel: ObservableObject {
 
     /// Stage a boolean edit locally; no disk write until applyPending.
     func stage(_ setting: DefaultSetting, on: Bool) {
+        guard ensureAvailable(setting) else { return }
         stage(setting, value: on ? setting.onValue : setting.offValue)
     }
 
     /// Stage a non-boolean edit locally; validates without writing.
     func stageOption(_ setting: DefaultSetting, stringValue: String) {
+        guard ensureAvailable(setting) else { return }
         // File paths are staged as text; existence is not checked here.
         // String values keep edge spaces (e.g. " EEE d MMM HH:mm:ss ").
         let length = setting.type == .string
@@ -161,6 +199,13 @@ final class SettingsViewModel: ObservableObject {
         var firstError: String?
         for (index, state) in snapshot.enumerated() {
             guard let staged = state.staged else { continue }
+            guard state.setting.availability(on: osVersion) != .unsupported else {
+                ok = false
+                if firstError == nil {
+                    firstError = "\(state.setting.title) is not available on macOS \(osVersion.shortText); nothing was written"
+                }
+                continue
+            }
             guard state.original != nil else {
                 ok = false
                 if firstError == nil {
@@ -445,7 +490,11 @@ final class SettingsViewModel: ObservableObject {
     /// first refresh reads disk.
     func importProfile(_ data: Data) throws -> ProfileImportResult {
         guard !isApplying, !isLoading else { throw ProfileError.busy }
-        let transferred = try ProfileTransfer.importData(data, states: states)
+        let transferred = try ProfileTransfer.importData(
+            data,
+            states: states,
+            osVersion: osVersion
+        )
         setStates(transferred.states)
         return transferred.result
     }

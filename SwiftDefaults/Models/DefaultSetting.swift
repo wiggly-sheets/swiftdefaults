@@ -37,10 +37,15 @@ struct DefaultSetting: Decodable, Identifiable, Sendable {
     let appToRestart: String?
     let options: [SettingValue]?
     let allowsCustomValue: Bool?
+    /// Inclusive macOS range as `"major"` or `"major.minor"` strings. Absent
+    /// metadata keeps the row available and marks it unverified.
+    let minMacOS: String?
+    let maxMacOS: String?
 
     private enum CodingKeys: String, CodingKey {
         case id, category, subcategory, title, description, domain, key, type
         case onValue, offValue, defaultValue, requiresRelaunch, appToRestart, options, allowsCustomValue
+        case minMacOS, maxMacOS
     }
 
     /// Decodes values by the declared type, so float 0.0 stays a float.
@@ -62,6 +67,8 @@ struct DefaultSetting: Decodable, Identifiable, Sendable {
         requiresRelaunch = try container.decodeIfPresent(Bool.self, forKey: .requiresRelaunch)
         appToRestart = try container.decodeIfPresent(String.self, forKey: .appToRestart)
         allowsCustomValue = try container.decodeIfPresent(Bool.self, forKey: .allowsCustomValue)
+        minMacOS = try container.decodeIfPresent(String.self, forKey: .minMacOS)
+        maxMacOS = try container.decodeIfPresent(String.self, forKey: .maxMacOS)
         if container.contains(.options) {
             var nested = try container.nestedUnkeyedContainer(forKey: .options)
             var values: [SettingValue] = []
@@ -100,6 +107,134 @@ struct DefaultSetting: Decodable, Identifiable, Sendable {
             return nil
         }
         return "defaults write \(domain) \(key) \(flag) \(argument)"
+    }
+}
+
+/// A registry OS boundary: `major` or `major.minor`, digits only. A boundary
+/// without `minor` covers every minor of that major as an upper bound.
+struct MacOSVersion: Equatable, Sendable {
+    let major: Int
+    let minor: Int?
+
+    init?(_ text: String) {
+        let parts = text.split(separator: ".", omittingEmptySubsequences: false)
+        guard (1...2).contains(parts.count),
+              parts.allSatisfy({ part in
+                  !part.isEmpty && part.allSatisfy { $0.isASCII && $0.isNumber }
+              }),
+              let major = Int(parts[0]), major > 0
+        else { return nil }
+        self.major = major
+        if parts.count == 2 {
+            guard let minor = Int(parts[1]) else { return nil }
+            self.minor = minor
+        } else {
+            self.minor = nil
+        }
+    }
+
+    var text: String {
+        minor.map { "\(major).\($0)" } ?? "\(major)"
+    }
+
+    /// True when `version` is at or above this boundary (`minMacOS`).
+    func allowsAtOrAbove(_ version: OperatingSystemVersion) -> Bool {
+        if version.majorVersion != major { return version.majorVersion > major }
+        guard let minor else { return true }
+        return version.minorVersion >= minor
+    }
+
+    /// True when `version` is at or below this boundary as an inclusive upper
+    /// bound (`maxMacOS`); an omitted minor accepts the whole major.
+    func allowsAtOrBelow(_ version: OperatingSystemVersion) -> Bool {
+        if version.majorVersion != major { return version.majorVersion < major }
+        guard let minor else { return true }
+        return version.minorVersion <= minor
+    }
+
+    static func rangeIsOrdered(min: MacOSVersion, max: MacOSVersion) -> Bool {
+        if min.major != max.major { return min.major < max.major }
+        return (min.minor ?? 0) <= (max.minor ?? Int.max)
+    }
+}
+
+extension OperatingSystemVersion {
+    /// Short version text for messages: drops a zero patch component.
+    var shortText: String {
+        patchVersion == 0
+            ? "\(majorVersion).\(minorVersion)"
+            : "\(majorVersion).\(minorVersion).\(patchVersion)"
+    }
+}
+
+extension DefaultSetting {
+    enum Availability: Equatable, Sendable {
+        case supported
+        case unverified
+        case unsupported
+    }
+
+    var parsedMinMacOS: MacOSVersion? { minMacOS.flatMap(MacOSVersion.init) }
+    var parsedMaxMacOS: MacOSVersion? { maxMacOS.flatMap(MacOSVersion.init) }
+
+    /// Pure version gate against a running macOS version. Entries without
+    /// `minMacOS`/`maxMacOS` stay available but report unverified.
+    func availability(on version: OperatingSystemVersion) -> Availability {
+        let hasMin = minMacOS != nil
+        let hasMax = maxMacOS != nil
+        guard hasMin || hasMax else { return .unverified }
+        let min = parsedMinMacOS
+        let max = parsedMaxMacOS
+        if (hasMin && min == nil) || (hasMax && max == nil) { return .unverified }
+        if let min, !min.allowsAtOrAbove(version) { return .unsupported }
+        if let max, !max.allowsAtOrBelow(version) { return .unsupported }
+        return .supported
+    }
+
+    /// Compact badge for unverified or unsupported rows; nil when supported.
+    func availabilityBadge(on version: OperatingSystemVersion) -> String? {
+        switch availability(on: version) {
+        case .supported:
+            return nil
+        case .unverified:
+            return "Unverified"
+        case .unsupported:
+            switch (parsedMinMacOS, parsedMaxMacOS) {
+            case let (min?, max?):
+                return "Available on macOS \(min.text)–\(max.text)"
+            case let (min?, nil):
+                return "Requires macOS \(min.text)+"
+            case let (nil, max?):
+                return "Available up to macOS \(max.text)"
+            case (nil, nil):
+                return "Unavailable"
+            }
+        }
+    }
+
+    /// Why a row is unverified or disabled, for tooltips and import skips.
+    func availabilityMessage(on version: OperatingSystemVersion) -> String? {
+        switch availability(on: version) {
+        case .supported:
+            return nil
+        case .unverified:
+            return "Not yet verified on macOS \(version.shortText); available, but check it works on this release."
+        case .unsupported:
+            return "Not available on macOS \(version.shortText); \(requirementSentence)."
+        }
+    }
+
+    private var requirementSentence: String {
+        switch (parsedMinMacOS, parsedMaxMacOS) {
+        case let (min?, max?):
+            return "supported on macOS \(min.text)–\(max.text)"
+        case let (min?, nil):
+            return "requires macOS \(min.text) or later"
+        case let (nil, max?):
+            return "supported up to macOS \(max.text)"
+        case (nil, nil):
+            return "no supported macOS version"
+        }
     }
 }
 

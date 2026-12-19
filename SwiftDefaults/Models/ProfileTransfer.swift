@@ -19,8 +19,11 @@ enum ProfileTransfer {
     }
 
     static var macOSVersion: String {
-        let version = ProcessInfo.processInfo.operatingSystemVersion
-        return "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+        versionString(for: ProcessInfo.processInfo.operatingSystemVersion)
+    }
+
+    static func versionString(for version: OperatingSystemVersion) -> String {
+        "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
     }
 
     /// JSON data for the export panel. Exports what the window shows, not a re-read,
@@ -50,7 +53,8 @@ enum ProfileTransfer {
     /// which is the registry fallback until the first refresh reads disk.
     static func importData(
         _ data: Data,
-        states: [LiveSetting]
+        states: [LiveSetting],
+        osVersion: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
     ) throws -> (states: [LiveSetting], result: ProfileImportResult) {
         let profile: SettingsProfile
         do {
@@ -61,10 +65,14 @@ enum ProfileTransfer {
         guard profile.format <= SettingsProfile.currentFormat else {
             throw ProfileError.newerFormat(profile.format)
         }
-        var plan = SettingsProfile.plan(profile, settings: states.map(\.setting))
+        var plan = SettingsProfile.plan(
+            profile,
+            settings: states.map(\.setting),
+            osVersion: osVersion
+        )
         if let note = SettingsProfile.versionNote(
             profile: profile,
-            currentMacOSVersion: macOSVersion
+            currentMacOSVersion: versionString(for: osVersion)
         ) {
             plan.warnings.insert(note, at: 0)
         }

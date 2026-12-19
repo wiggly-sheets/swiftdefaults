@@ -84,7 +84,7 @@ struct ProfileImportResult: Sendable {
         }
         if !skipped.isEmpty {
             lines.append("")
-            lines.append("Not imported:")
+            lines.append("Not imported (\(skipped.count)):")
             lines.append(contentsOf: skipped.prefix(10))
             if skipped.count > 10 {
                 lines.append("…and \(skipped.count - 10) more.")
@@ -115,11 +115,17 @@ enum ProfileError: Error, LocalizedError {
 }
 
 extension SettingsProfile {
-    /// Resolves a profile against this app's registry. Matching is by domain and key,
-    /// so ids may change between versions. Anything the registry does not have, cannot
-    /// parse, or declares as a different type is skipped and reported. Values come back
-    /// typed, so the caller stages them without re-parsing or re-validating.
-    static func plan(_ profile: SettingsProfile, settings: [DefaultSetting]) -> ProfileImport {
+    /// Resolves a profile against this app's registry and the receiving Mac's
+    /// macOS version. Matching is by domain and key, so ids may change between
+    /// versions. Anything the registry does not have, cannot parse, declares as a
+    /// different type, or does not support on this macOS version is skipped or
+    /// warned about. Values come back typed, so the caller stages them without
+    /// re-parsing or re-validating.
+    static func plan(
+        _ profile: SettingsProfile,
+        settings: [DefaultSetting],
+        osVersion: OperatingSystemVersion
+    ) -> ProfileImport {
         var result = ProfileImport()
         // First setting wins on a duplicate domain+key: one entry per target, first
         // occurrence wins entirely. The shipped registry forbids duplicates, but
@@ -137,6 +143,12 @@ extension SettingsProfile {
             }
             guard seen.insert(setting.id).inserted else {
                 result.skipped.append("\(setting.id): appears more than once in the file")
+                continue
+            }
+            guard setting.availability(on: osVersion) != .unsupported else {
+                let reason = setting.availabilityMessage(on: osVersion)
+                    ?? "not available on macOS \(osVersion.shortText)"
+                result.skipped.append("\(setting.id): \(reason)")
                 continue
             }
             guard entry.type == setting.type else {

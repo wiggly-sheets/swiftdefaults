@@ -33,7 +33,11 @@ final class ProfileTests: XCTestCase {
             SettingsProfile.self,
             from: JSONEncoder().encode(file)
         )
-        let plan = SettingsProfile.plan(decoded, settings: settings)
+        let plan = SettingsProfile.plan(
+            decoded,
+            settings: settings,
+            osVersion: OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)
+        )
         let resolved = Dictionary(uniqueKeysWithValues: plan.values.map {
             ($0.setting.id, $0.value.canonicalText)
         })
@@ -62,7 +66,11 @@ final class ProfileTests: XCTestCase {
             .init(domain: "com.apple.finder", key: "CreateDesktop", type: .string, value: "true"),
             .init(domain: "com.apple.old", key: "gone", type: .boolean, value: "1"),
         ])
-        let plan = SettingsProfile.plan(file, settings: settings)
+        let plan = SettingsProfile.plan(
+            file,
+            settings: settings,
+            osVersion: OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)
+        )
         XCTAssertEqual(plan.values.count, 1)
         XCTAssertEqual(plan.values.first?.setting.id, "dock-autohide")
         XCTAssertEqual(plan.values.first?.value, .boolean(true))
@@ -110,10 +118,101 @@ final class ProfileTests: XCTestCase {
             .init(domain: "com.apple.menuextra.clock", key: "DateFormat", type: .string,
                   value: String(repeating: "a", count: 513)),
         ])
-        let plan = SettingsProfile.plan(file, settings: settings)
+        let plan = SettingsProfile.plan(
+            file,
+            settings: settings,
+            osVersion: OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)
+        )
         XCTAssertTrue(plan.values.isEmpty)
         XCTAssertEqual(plan.skipped.count, 1)
         XCTAssertTrue(plan.skipped.contains { $0.contains("too long") }, "\(plan.skipped)")
+    }
+
+    /// A value for a setting outside its declared macOS range is skipped with its
+    /// reason and never staged; the same file resolves once the OS is in range.
+    func testPlanSkipsUnsupportedSettingOnReceivingMacOS() throws {
+        let future = try makeSetting(entryJSON(
+            id: "future", category: "Dock", extra: ", \"minMacOS\": \"26\""
+        ))
+        let legacy = try makeSetting(entryJSON(
+            id: "legacy", category: "Dock", key: "tilesize", type: "integer", on: "48", off: "64",
+            extra: ", \"maxMacOS\": \"26\""
+        ))
+        let file = profile([
+            .init(domain: future.domain, key: future.key, type: .boolean, value: "1"),
+            .init(domain: legacy.domain, key: legacy.key, type: .integer, value: "48"),
+        ])
+        let old = SettingsProfile.plan(
+            file,
+            settings: [future, legacy],
+            osVersion: OperatingSystemVersion(majorVersion: 15, minorVersion: 4, patchVersion: 0)
+        )
+        XCTAssertEqual(old.values.count, 1)
+        XCTAssertEqual(old.values.first?.setting.id, "legacy")
+        XCTAssertEqual(old.skipped.count, 1)
+        XCTAssertTrue(old.skipped[0].contains("future"), old.skipped[0])
+        XCTAssertTrue(old.skipped[0].contains("requires macOS 26 or later"), old.skipped[0])
+
+        let newer = SettingsProfile.plan(
+            file,
+            settings: [future, legacy],
+            osVersion: OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)
+        )
+        XCTAssertEqual(newer.values.map(\.setting.id), ["future"])
+        XCTAssertEqual(newer.skipped.count, 1)
+        XCTAssertTrue(newer.skipped[0].contains("legacy"), newer.skipped[0])
+        XCTAssertTrue(newer.skipped[0].contains("supported up to macOS 26"), newer.skipped[0])
+
+        let supported = SettingsProfile.plan(
+            file,
+            settings: [future, legacy],
+            osVersion: OperatingSystemVersion(majorVersion: 26, minorVersion: 6, patchVersion: 0)
+        )
+        XCTAssertEqual(supported.values.map(\.setting.id), ["future", "legacy"])
+        XCTAssertTrue(supported.skipped.isEmpty)
+    }
+
+    /// The view model uses its injected macOS version for both import gating and
+    /// the cross-version note, and reports the skipped count in the summary.
+    @MainActor
+    func testImportSkipsUnsupportedSettingAndReportsCount() throws {
+        let gated = try makeSetting(entryJSON(
+            id: "gated", category: "Dock", extra: ", \"minMacOS\": \"26\""
+        ))
+        let plain = try makeSetting(entryJSON(
+            id: "plain", category: "Dock", key: "tilesize", type: "integer", on: "48", off: "64"
+        ))
+        let viewModel = SettingsViewModel(
+            settings: [gated, plain],
+            osVersion: OperatingSystemVersion(majorVersion: 15, minorVersion: 4, patchVersion: 0)
+        )
+        let file = profile([
+            .init(domain: gated.domain, key: gated.key, type: .boolean, value: "1"),
+            .init(domain: plain.domain, key: plain.key, type: .integer, value: "48"),
+        ])
+        let result = try viewModel.importProfile(JSONEncoder().encode(file))
+        XCTAssertEqual(result.staged, 1)
+        XCTAssertEqual(result.skipped.count, 1)
+        XCTAssertTrue(result.skipped[0].contains("gated"), result.skipped[0])
+        XCTAssertNil(viewModel.state(gated)?.staged)
+        XCTAssertEqual(viewModel.state(plain)?.staged, .integer(48))
+        XCTAssertTrue(result.summary.contains("Not imported (1):"), result.summary)
+        XCTAssertTrue(result.warnings.contains { $0.contains("Exported on macOS 26; this Mac runs macOS 15") }, "\(result.warnings)")
+
+        let supported = SettingsViewModel(
+            settings: [gated],
+            osVersion: OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)
+        )
+        let file26 = SettingsProfile(
+            format: SettingsProfile.currentFormat,
+            appVersion: "1.0",
+            macOSVersion: "26.0.0",
+            values: [.init(domain: gated.domain, key: gated.key, type: .boolean, value: "1")]
+        )
+        let staged = try supported.importProfile(JSONEncoder().encode(file26))
+        XCTAssertEqual(staged.staged, 1)
+        XCTAssertTrue(staged.skipped.isEmpty)
+        XCTAssertEqual(supported.state(gated)?.staged, .boolean(true))
     }
 
     /// VM import counting through the real seam: a value differing from disk is
@@ -181,7 +280,11 @@ final class ProfileTests: XCTestCase {
         let file = profile([
             .init(domain: "com.apple.dock", key: "autohide", type: .boolean, value: "1"),
         ])
-        let plan = SettingsProfile.plan(file, settings: [first, second])
+        let plan = SettingsProfile.plan(
+            file,
+            settings: [first, second],
+            osVersion: OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)
+        )
         XCTAssertEqual(plan.values.count, 1)
         XCTAssertEqual(plan.values.first?.setting.id, "first")
         XCTAssertEqual(plan.values.first?.value, .boolean(true))

@@ -108,6 +108,138 @@ final class RegistryTests: XCTestCase {
         }
     }
 
+    func testValidateRejectsMalformedMacOSBounds() throws {
+        let cases: [(field: String, value: String)] = [
+            ("minMacOS", "15.3.1"),
+            ("minMacOS", "abc"),
+            ("minMacOS", ""),
+            ("maxMacOS", "26."),
+            ("maxMacOS", "-1"),
+            ("maxMacOS", "15.0.0"),
+            ("maxMacOS", "15.x"),
+        ]
+        for (field, value) in cases {
+            let entries = try makeSettings("[" + entryJSON(
+                id: "a",
+                category: "Dock",
+                extra: ", \"\(field)\": \"\(value)\""
+            ) + "]")
+            XCTAssertThrowsError(try Registry.validate(entries), "\(field)=\(value)") { error in
+                XCTAssertTrue("\(error)".contains(field), "\(error)")
+                XCTAssertTrue("\(error)".contains("major.minor"), "\(error)")
+            }
+        }
+    }
+
+    func testValidateRejectsInvertedMacOSRange() throws {
+        let entries = try makeSettings("[" + entryJSON(
+            id: "a",
+            category: "Dock",
+            extra: ", \"minMacOS\": \"26\", \"maxMacOS\": \"15\""
+        ) + "]")
+        XCTAssertThrowsError(try Registry.validate(entries)) { error in
+            XCTAssertTrue("\(error)".contains("minMacOS 26 is after maxMacOS 15"), "\(error)")
+        }
+        let narrow = try makeSettings("[" + entryJSON(
+            id: "b",
+            category: "Dock",
+            extra: ", \"minMacOS\": \"15.4\", \"maxMacOS\": \"15.3\""
+        ) + "]")
+        XCTAssertThrowsError(try Registry.validate(narrow)) { error in
+            XCTAssertTrue("\(error)".contains("minMacOS 15.4 is after maxMacOS 15.3"), "\(error)")
+        }
+    }
+
+    func testValidateAcceptsOrderedMacOSRanges() throws {
+        let extras = [
+            ", \"minMacOS\": \"15\"",
+            ", \"maxMacOS\": \"26\"",
+            ", \"minMacOS\": \"15.3\", \"maxMacOS\": \"26\"",
+            ", \"minMacOS\": \"15.3\", \"maxMacOS\": \"15.3\"",
+            ", \"minMacOS\": \"15.3\", \"maxMacOS\": \"15\"",
+        ]
+        for extra in extras {
+            let entries = try makeSettings("[" + entryJSON(id: "a", category: "Dock", extra: extra) + "]")
+            XCTAssertNoThrow(try Registry.validate(entries), extra)
+        }
+    }
+
+    // MARK: - macOS availability
+
+    func testMacOSAvailabilityBoundaries() throws {
+        let os152 = OperatingSystemVersion(majorVersion: 15, minorVersion: 2, patchVersion: 9)
+        let os153 = OperatingSystemVersion(majorVersion: 15, minorVersion: 3, patchVersion: 0)
+        let os157 = OperatingSystemVersion(majorVersion: 15, minorVersion: 7, patchVersion: 0)
+        let os260 = OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)
+        let os266 = OperatingSystemVersion(majorVersion: 26, minorVersion: 6, patchVersion: 0)
+        let os270 = OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 0)
+        let os273 = OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)
+
+        let min153 = try makeSetting(entryJSON(
+            id: "min153", category: "Dock",
+            extra: ", \"minMacOS\": \"15.3\""
+        ))
+        XCTAssertEqual(min153.availability(on: os152), .unsupported)
+        XCTAssertEqual(min153.availability(on: os153), .supported)
+        XCTAssertEqual(min153.availability(on: os157), .supported)
+        XCTAssertEqual(min153.availabilityBadge(on: os152), "Requires macOS 15.3+")
+
+        let min26 = try makeSetting(entryJSON(
+            id: "min26", category: "Dock",
+            extra: ", \"minMacOS\": \"26\""
+        ))
+        XCTAssertEqual(min26.availability(on: os157), .unsupported)
+        XCTAssertEqual(min26.availability(on: os260), .supported)
+        XCTAssertEqual(min26.availability(on: os273), .supported)
+        XCTAssertEqual(min26.availabilityBadge(on: os157), "Requires macOS 26+")
+        XCTAssertTrue(min26.availabilityMessage(on: os157)?.contains("requires macOS 26 or later") == true)
+
+        let max26 = try makeSetting(entryJSON(
+            id: "max26", category: "Dock",
+            extra: ", \"maxMacOS\": \"26\""
+        ))
+        XCTAssertEqual(max26.availability(on: os157), .supported)
+        XCTAssertEqual(max26.availability(on: os266), .supported)
+        XCTAssertEqual(max26.availability(on: os270), .unsupported)
+        XCTAssertEqual(max26.availabilityBadge(on: os270), "Available up to macOS 26")
+
+        let range = try makeSetting(entryJSON(
+            id: "range", category: "Dock",
+            extra: ", \"minMacOS\": \"15\", \"maxMacOS\": \"26\""
+        ))
+        XCTAssertEqual(range.availability(on: os157), .supported)
+        XCTAssertEqual(range.availability(on: os266), .supported)
+        XCTAssertEqual(range.availability(on: os273), .unsupported)
+        XCTAssertEqual(range.availabilityBadge(on: os273), "Available on macOS 15–26")
+        XCTAssertTrue(range.availabilityMessage(on: os273)?.contains("supported on macOS 15–26") == true)
+
+        let exact = try makeSetting(entryJSON(
+            id: "exact", category: "Dock",
+            extra: ", \"minMacOS\": \"15.3\", \"maxMacOS\": \"15.3\""
+        ))
+        XCTAssertEqual(exact.availability(on: os152), .unsupported)
+        XCTAssertEqual(exact.availability(on: os153), .supported)
+        XCTAssertEqual(exact.availability(on: os157), .unsupported)
+
+        let unverified = try makeSetting(entryJSON(id: "plain", category: "Dock"))
+        XCTAssertEqual(unverified.availability(on: os152), .unverified)
+        XCTAssertEqual(unverified.availability(on: os273), .unverified)
+        XCTAssertEqual(unverified.availabilityBadge(on: os273), "Unverified")
+        XCTAssertTrue(unverified.availabilityMessage(on: os273)?.contains("Not yet verified on macOS 27.3") == true)
+    }
+
+    /// Seeded from PowerChest `supportedOS` and the Tahoe-only appearance keys;
+    /// entries without a matched source stay unverified rather than blocked.
+    func testShippedRegistrySeedsVerifiedMacOSRanges() throws {
+        let byId = Dictionary(uniqueKeysWithValues: try Registry.load().map { ($0.id, $0) })
+        XCTAssertEqual(byId["wm-stage-manager"]?.minMacOS, "15")
+        XCTAssertEqual(byId["appearance-glass-corner-radius"]?.minMacOS, "26")
+        XCTAssertEqual(byId["finder-column-autosize"]?.minMacOS, "26")
+        XCTAssertEqual(byId["misc-apple-intelligence"]?.minMacOS, "15.3")
+        XCTAssertNil(byId["dock-autohide"]?.minMacOS)
+        XCTAssertNil(byId.values.first(where: { $0.maxMacOS != nil }))
+    }
+
     // MARK: - Sidebar grouping
 
     /// Defensive only: validated registries reject unknown categories at load

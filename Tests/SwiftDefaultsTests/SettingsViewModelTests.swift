@@ -259,6 +259,78 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.state(setting)?.original)
         XCTAssertEqual(viewModel.state(setting)?.current, .integer(64))
     }
+
+    /// Supported macOS ranges gate staging: an unsupported row rejects both toggle
+    /// and custom edits without touching disk, while the same row stages on a
+    /// supported OS.
+    @MainActor
+    func testStageAndApplyRespectMacOSAvailability() async throws {
+        let gatedBool = try makeSetting(entryJSON(
+            id: "gated-bool", category: "Dock", key: "autohide",
+            extra: ", \"minMacOS\": \"26\""
+        ))
+        let gatedInt = try makeSetting(entryJSON(
+            id: "gated-int", category: "Dock", key: "tilesize", type: "integer", on: "48", off: "64",
+            extra: ", \"minMacOS\": \"26\""
+        ))
+        let old = OperatingSystemVersion(majorVersion: 15, minorVersion: 4, patchVersion: 0)
+        let disk = FakeSettingsDisk(seed: [
+            gatedBool.domain: [gatedBool.key: .boolean(false), gatedInt.key: .integer(64)],
+        ])
+        let oldVM = SettingsViewModel(settings: [gatedBool, gatedInt], disk: disk, osVersion: old)
+        await oldVM.refresh()
+
+        XCTAssertEqual(oldVM.availability(gatedBool), .unsupported)
+        XCTAssertFalse(oldVM.isAvailable(gatedBool))
+        XCTAssertEqual(oldVM.availabilityBadge(gatedBool), "Requires macOS 26+")
+        XCTAssertNotNil(oldVM.availabilityMessage(gatedBool))
+
+        oldVM.stage(gatedBool, on: true)
+        XCTAssertNil(oldVM.state(gatedBool)?.staged)
+        XCTAssertNotNil(oldVM.errorMessage)
+        oldVM.clearError()
+        oldVM.stageOption(gatedInt, stringValue: "48")
+        XCTAssertNil(oldVM.state(gatedInt)?.staged)
+        XCTAssertNotNil(oldVM.errorMessage)
+        _ = await oldVM.applyPending()
+        XCTAssertEqual(disk.storedValue(domain: gatedBool.domain, key: gatedBool.key), .boolean(false))
+        XCTAssertEqual(disk.storedValue(domain: gatedInt.domain, key: gatedInt.key), .integer(64))
+        XCTAssertFalse(oldVM.canRevert(gatedBool))
+
+        let new = SettingsViewModel(
+            settings: [gatedBool, gatedInt],
+            disk: disk,
+            osVersion: OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)
+        )
+        await new.refresh()
+        XCTAssertTrue(new.isAvailable(gatedBool))
+        new.stage(gatedBool, on: true)
+        new.stageOption(gatedInt, stringValue: "48")
+        XCTAssertEqual(new.state(gatedBool)?.staged, .boolean(true))
+        XCTAssertEqual(new.state(gatedInt)?.staged, .integer(48))
+        let applied = await new.applyPending()
+        XCTAssertTrue(applied)
+        XCTAssertEqual(disk.storedValue(domain: gatedBool.domain, key: gatedBool.key), .boolean(true))
+        XCTAssertEqual(disk.storedValue(domain: gatedInt.domain, key: gatedInt.key), .integer(48))
+    }
+
+    /// Entries without version metadata remain usable and surface an Unverified
+    /// badge/message rather than being disabled.
+    @MainActor
+    func testUnverifiedSettingStaysAvailableAndStages() throws {
+        let plain = try makeSetting(entryJSON(id: "plain", category: "Dock"))
+        let viewModel = SettingsViewModel(
+            settings: [plain],
+            osVersion: OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)
+        )
+        XCTAssertEqual(viewModel.availability(plain), .unverified)
+        XCTAssertTrue(viewModel.isAvailable(plain))
+        XCTAssertEqual(viewModel.availabilityBadge(plain), "Unverified")
+        XCTAssertNotNil(viewModel.availabilityMessage(plain))
+        viewModel.stage(plain, on: true)
+        XCTAssertEqual(viewModel.state(plain)?.staged, .boolean(true))
+        XCTAssertNil(viewModel.errorMessage)
+    }
 }
 
 

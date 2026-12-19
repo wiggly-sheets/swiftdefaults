@@ -21,6 +21,15 @@ struct SettingRowView: View {
                             .padding(.vertical, 2)
                             .background(.quaternary, in: Capsule())
                     }
+                    if let badge = viewModel.availabilityBadge(setting) {
+                        Text(badge)
+                            .font(.caption2)
+                            .foregroundStyle(viewModel.isAvailable(setting) ? Color.secondary : Color.orange)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(.quaternary, in: Capsule())
+                            .help(Text(viewModel.availabilityMessage(setting) ?? ""))
+                    }
                 }
                 if showDescriptions {
                     Text(setting.description)
@@ -52,6 +61,7 @@ struct SettingRowView: View {
                 .accessibilityLabel("Revert \(setting.title)")
             }
             settingControl
+                .disabled(!viewModel.isAvailable(setting))
                 .help(Text(cliCommand))
         }
         .padding(.vertical, 4)
