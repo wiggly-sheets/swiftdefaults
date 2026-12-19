@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-19
+
 ### Added
 
 - Settings whose key accepts values outside the preset list (`allowsCustomValue` in the registry) show an editable field with a Presets menu. Hovering a row shows the equivalent `defaults write` command for its current value; click the row's copy icon or choose `Copy Terminal Command` from its context menu to copy it.
