@@ -1549,6 +1549,35 @@
     "requiresRelaunch": true
   },
   {
+    "id": "appearance-hardware-accent",
+    "minMacOS": "15",
+    "category": "Appearance",
+    "title": "Hardware Accent Support",
+    "description": "Hidden macOS feature. Enables the hardware-matched accent palette used by iMac and MacBook Neo models; turn this on and pick a color in Hardware Accent Color.",
+    "domain": "NSGlobalDomain",
+    "key": "NSColorSimulateHardwareAccent",
+    "type": "boolean",
+    "onValue": true,
+    "offValue": false,
+    "defaultValue": false,
+    "requiresRelaunch": true
+  },
+  {
+    "id": "appearance-hardware-accent-color",
+    "minMacOS": "15",
+    "category": "Appearance",
+    "title": "Hardware Accent Color",
+    "description": "Hidden hardware-matched accent used when Hardware Accent Support is on. Not set (0) until a color is picked. iMac 2021 (3-8) and iMac 2024 (9-14): yellow, green, blue, pink, purple, orange; MacBook Neo (15-17): indigo, citrus, blush, on macOS 26.3.1+.",
+    "domain": "NSGlobalDomain",
+    "key": "NSColorSimulatedHardwareEnclosureNumber",
+    "type": "integer",
+    "onValue": 3,
+    "offValue": 3,
+    "defaultValue": 0,
+    "options": [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17],
+    "requiresRelaunch": true
+  },
+  {
     "id": "appearance-menu-item-icons",
     "minMacOS": "26",
     "category": "Appearance",

@@ -60,6 +60,18 @@ struct SettingControl {
             return ["100": "All Processes", "101": "Hierarchical", "102": "My Processes"][text] ?? text
         case "appearance-accent-color":
             return ["-2": "Multicolor", "-1": "Graphite", "0": "Red", "1": "Orange", "2": "Yellow", "3": "Green", "4": "Blue", "5": "Purple", "6": "Pink"][text] ?? text
+        case "appearance-hardware-accent-color":
+            return [
+                "0": "Not set",
+                "3": "Yellow — iMac 2021", "4": "Green — iMac 2021",
+                "5": "Blue — iMac 2021", "6": "Pink — iMac 2021",
+                "7": "Purple — iMac 2021", "8": "Orange — iMac 2021",
+                "9": "Yellow — iMac 2024", "10": "Green — iMac 2024",
+                "11": "Blue — iMac 2024", "12": "Pink — iMac 2024",
+                "13": "Purple — iMac 2024", "14": "Orange — iMac 2024",
+                "15": "Indigo — MacBook Neo", "16": "Citrus — MacBook Neo",
+                "17": "Blush — MacBook Neo",
+            ][text] ?? text
         case "appearance-scroll-bars":
             return text == "WhenScrolling" ? "When Scrolling" : text
         case "activity-monitor-update-period":

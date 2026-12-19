@@ -253,6 +253,49 @@ final class RegistryTests: XCTestCase {
         XCTAssertNil(byId.values.first(where: { $0.maxMacOS != nil }))
     }
 
+    /// The hidden hardware accent pair from Accents writes both NSGlobalDomain keys:
+    /// one enables simulation, the other picks the enclosure color and names it.
+    func testHiddenHardwareAccentEntries() throws {
+        let byId = Dictionary(uniqueKeysWithValues: try Registry.load().map { ($0.id, $0) })
+        let support = try XCTUnwrap(byId["appearance-hardware-accent"])
+        XCTAssertEqual(support.category, "Appearance")
+        XCTAssertEqual(support.domain, "NSGlobalDomain")
+        XCTAssertEqual(support.key, "NSColorSimulateHardwareAccent")
+        XCTAssertEqual(support.type, .boolean)
+        XCTAssertEqual(support.onValue, .boolean(true))
+        XCTAssertEqual(support.offValue, .boolean(false))
+        XCTAssertEqual(support.minMacOS, "15")
+        XCTAssertEqual(support.requiresRelaunch, true)
+
+        let color = try XCTUnwrap(byId["appearance-hardware-accent-color"])
+        XCTAssertEqual(color.category, "Appearance")
+        XCTAssertEqual(color.domain, "NSGlobalDomain")
+        XCTAssertEqual(color.key, "NSColorSimulatedHardwareEnclosureNumber")
+        XCTAssertEqual(color.type, .integer)
+        XCTAssertEqual(color.options, (3...17).map { SettingValue.integer($0) })
+        // 0 is a not-set sentinel outside the valid options, so an absent key shows
+        // "Not set" and picking Yellow (3) still stages a real change.
+        XCTAssertEqual(color.defaultValue, .integer(0))
+        XCTAssertEqual(color.minMacOS, "15")
+        XCTAssertEqual(color.requiresRelaunch, true)
+
+        let control = SettingControl(setting: color)
+        XCTAssertEqual(control.displayLabel(forCanonical: "0"), "Not set")
+        let labels = [
+            "3": "Yellow — iMac 2021", "4": "Green — iMac 2021",
+            "5": "Blue — iMac 2021", "6": "Pink — iMac 2021",
+            "7": "Purple — iMac 2021", "8": "Orange — iMac 2021",
+            "9": "Yellow — iMac 2024", "10": "Green — iMac 2024",
+            "11": "Blue — iMac 2024", "12": "Pink — iMac 2024",
+            "13": "Purple — iMac 2024", "14": "Orange — iMac 2024",
+            "15": "Indigo — MacBook Neo", "16": "Citrus — MacBook Neo",
+            "17": "Blush — MacBook Neo",
+        ]
+        for (code, label) in labels {
+            XCTAssertEqual(control.displayLabel(forCanonical: code), label, code)
+        }
+    }
+
     // MARK: - Sidebar grouping
 
     /// Defensive only: validated registries reject unknown categories at load

@@ -47,11 +47,12 @@ You do not need to know what a domain or plist key is. But if you want to check,
 
 ### Categorized tweaks
 
-129 tweaks across 21 categories (Dock, Finder, Screenshots, Window Manager, Keyboard, and more):
+131 tweaks across 21 categories (Dock, Finder, Screenshots, Window Manager, Keyboard, and more):
 
 - Human-readable title plus plain-English description per tweak
 - Sidebar groups tweaks into System, Input and Apps, and shows a count on subcategory rows only
 - Search across title, description, key, category, domain and id
+- Hidden hardware accent colors from the [Accents](https://mahdi.jp/apps/accents) app: enable `Hardware Accent Support`, then pick an iMac 2021, iMac 2024 or MacBook Neo color in `Hardware Accent Color`
 
 ### Staged edits, one Apply
 
@@ -231,7 +232,7 @@ swift run
 
 ### Running the tests
 
-The suite lives in `Tests/SwiftDefaultsTests/` (`ParsingTests`, `RegistryTests`, `ProfileTests`, `BatchExecutorTests`, `SettingsViewModelTests`) and covers the parsing, profile, registry, version-gating, batching and view-model lifecycle contracts — 74 tests. Run it with:
+The suite lives in `Tests/SwiftDefaultsTests/` (`ParsingTests`, `RegistryTests`, `ProfileTests`, `BatchExecutorTests`, `SettingsViewModelTests`) and covers the parsing, profile, registry, version-gating, batching and view-model lifecycle contracts — 75 tests. Run it with:
 
 ```bash
 make test
