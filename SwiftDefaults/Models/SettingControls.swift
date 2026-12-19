@@ -48,12 +48,20 @@ struct SettingControl {
             return ["icnv": "Icon", "Nlsv": "List", "clmv": "Column", "glyv": "Gallery"][text] ?? text
         case "finder-default-search-scope":
             return ["SCcf": "Current Folder", "SCsp": "Previous Search Scope", "SCev": "This Mac"][text] ?? text
+        case "finder-new-window-target":
+            return ["PfCm": "Computer", "PfHm": "Home", "PfDe": "Desktop", "PfDo": "Documents", "PfLo": "Other"][text] ?? text
         case "screenshot-format":
             return text.uppercased()
         case "finder-sidebar-icon-size":
             return ["1": "Small", "2": "Medium", "3": "Large"][text] ?? text
-        case "trackpad-click-threshold":
+        case "trackpad-click-threshold", "trackpad-force-click-pressure":
             return ["0": "Light", "1": "Medium", "2": "Firm"][text] ?? text
+        case "activity-monitor-default-filter":
+            return ["100": "All Processes", "101": "Hierarchical", "102": "My Processes"][text] ?? text
+        case "appearance-accent-color":
+            return ["-2": "Multicolor", "-1": "Graphite", "0": "Red", "1": "Orange", "2": "Yellow", "3": "Green", "4": "Blue", "5": "Purple", "6": "Pink"][text] ?? text
+        case "appearance-scroll-bars":
+            return text == "WhenScrolling" ? "When Scrolling" : text
         case "activity-monitor-update-period":
             return "\(text) sec"
         case "dock-icon-size", "dock-large-size":

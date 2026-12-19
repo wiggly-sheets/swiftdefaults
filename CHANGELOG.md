@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Settings whose key accepts values outside the preset list (`allowsCustomValue` in the registry) show an editable field with a Presets menu. Hovering a row shows the equivalent `defaults write` command for its current value.
+- Added 36 tweaks to the registry: Dock launch, running-indicator and minimize controls; Finder new-window location and Trash warning; keyboard repeat rate/delay and smart text substitutions; menu bar 24-hour/analog clocks and icon spacing; trackpad Force Click and tracking speed; Stage Manager and tiling controls; appearance accent color, scroll bars and menu icons; mouse natural scrolling and scrollbar jump; network/USB `.DS_Store` suppression; and more.
 
 ### Changed
 

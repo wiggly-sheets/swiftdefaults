@@ -42,6 +42,8 @@ final class RegistryTests: XCTestCase {
             "finder-toolbar-rollover-delay", "menubar-date-format", "mouse-scaling",
             "activity-monitor-update-period", "appearance-glass-corner-radius",
             "appearance-convolution-override", "screenshot-thumbnail-expiration",
+            "keyboard-repeat-rate", "keyboard-repeat-delay", "menubar-status-item-spacing",
+            "menubar-status-item-padding", "trackpad-tracking-speed",
         ] {
             XCTAssertEqual(try XCTUnwrap(byId[id]).allowsCustomValue, true, id)
         }
@@ -153,5 +155,15 @@ final class RegistryTests: XCTestCase {
         XCTAssertEqual(SettingControl(setting: format).displayLabel(forCanonical: "png"), "PNG")
         let scope = try XCTUnwrap(byId["finder-default-search-scope"])
         XCTAssertEqual(SettingControl(setting: scope).displayLabel(forCanonical: "SCev"), "This Mac")
+        let newWindow = try XCTUnwrap(byId["finder-new-window-target"])
+        XCTAssertEqual(SettingControl(setting: newWindow).displayLabel(forCanonical: "PfLo"), "Other")
+        let filter = try XCTUnwrap(byId["activity-monitor-default-filter"])
+        XCTAssertEqual(SettingControl(setting: filter).displayLabel(forCanonical: "100"), "All Processes")
+        let accent = try XCTUnwrap(byId["appearance-accent-color"])
+        XCTAssertEqual(SettingControl(setting: accent).displayLabel(forCanonical: "-2"), "Multicolor")
+        let scrollBars = try XCTUnwrap(byId["appearance-scroll-bars"])
+        XCTAssertEqual(SettingControl(setting: scrollBars).displayLabel(forCanonical: "WhenScrolling"), "When Scrolling")
+        let pressure = try XCTUnwrap(byId["trackpad-force-click-pressure"])
+        XCTAssertEqual(SettingControl(setting: pressure).displayLabel(forCanonical: "1"), "Medium")
     }
 }
