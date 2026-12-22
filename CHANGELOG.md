@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-22
+
 ### Added
 
 - Dim Hidden Apps: dims Dock icons for apps whose windows are hidden (`com.apple.dock` `showhidden`). No longer works on macOS 27; Apple removed it.
